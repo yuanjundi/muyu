@@ -273,14 +273,17 @@ body.glass nav button.on{
       <h2>客户端安装包</h2>
       <div class="muted" style="font-size:12px;margin-bottom:10px">
         开源版不提供成品 APK（成品包里会写死作者自己的服务器地址）。
-        这里按你当前的部署生成一个安装包：通用 APK + 一份写清楚地址和步骤的说明。
+        这里按你当前的部署生成安装包，有两种来源：
+        <b>编译模式</b>（启用 builder 服务时有，把地址编进包内，装完直接登录）和
+        <b>通用模式</b>（仓库自带模板，装完在登录页手填地址）。
       </div>
       <label class="f">服务器地址</label>
       <input type="text" id="cliBase" style="width:100%" placeholder="https://your.domain:28443">
       <label class="f">局域网地址（可选，家里连 WiFi 用）</label>
       <input type="text" id="cliLan" style="width:100%" placeholder="https://192.168.1.10:28443">
       <div class="row" style="margin-top:14px">
-        <button class="btn" id="cliBuild">生成并下载安装包</button>
+        <button class="btn" id="cliBuild">生成安装包</button>
+        <button class="btn ghost" id="cliBuildRaw" style="margin-left:8px">只要通用版</button>
       </div>
       <div class="muted" style="font-size:12px;margin-top:10px" id="cliHint">检查模板…</div>
     </div>
@@ -1032,28 +1035,45 @@ $("#smsTest").addEventListener("click", async () => {
 
 /* ---------------- 客户端安装包 ---------------- */
 
+let cliBuilder = null;
+
 async function loadClientInfo(){
   try {
     const d = await api("/admin/api/client/info");
+    cliBuilder = d.builder || {};
     $("#cliBase").value = d.baseUrl || location.origin.replace(/:28444$/, ":28443");
-    $("#cliHint").textContent = d.ready
-      ? "模板就绪（" + (d.size / 1048576).toFixed(1) + " MB）· 当前登录方式：" + (d.authMode === "sms" ? "手机验证码" : "激活码")
-      : "服务端缺少 APK 模板，无法生成（需要 server/apk/muyu.apk）";
-    $("#cliBuild").disabled = !d.ready;
+    let hint;
+    if (cliBuilder.online && cliBuilder.sdk) {
+      hint = "编译服务在线（" + (cliBuilder.jdk || "JDK 就绪") + "）· 点「生成安装包」会现场编译，"
+           + "首次约 3–15 分钟，之后 1–3 分钟。";
+    } else {
+      hint = "编译服务未启用（" + (cliBuilder.reason || "未配置") + "）· 将使用通用 APK 模板，装完在登录页手填地址。";
+    }
+    hint += d.ready ? " 模板：" + (d.size / 1048576).toFixed(1) + " MB" : " 服务端缺少 APK 模板。";
+    $("#cliHint").textContent = hint;
   } catch(e) { $("#cliHint").textContent = "加载失败：" + e.message; }
 }
 
-$("#cliBuild").addEventListener("click", () => {
+function cliDownload(mode){
   const base = $("#cliBase").value.trim();
   if (!base) { toast("先填服务器地址", true); return; }
   const lan = $("#cliLan").value.trim();
-  // 二进制的下载走浏览器地址栏，这样能带上后台的登录 Cookie
   const url = "/admin/api/client/download?base=" + encodeURIComponent(base)
-            + "&lan=" + encodeURIComponent(lan);
-  $("#cliHint").textContent = "正在生成…（APK 约 5MB，稍等）";
+            + "&lan=" + encodeURIComponent(lan) + "&mode=" + mode;
+  const compiling = mode !== "universal" && cliBuilder && cliBuilder.online && cliBuilder.sdk;
+  $("#cliHint").textContent = compiling
+    ? "正在现场编译…这一步可能要几分钟，别关页面。"
+    : "正在打包…";
   window.location.href = url;
-  setTimeout(() => { $("#cliHint").textContent = "已开始下载。装完在登录页填上面那个地址即可。"; }, 1200);
-});
+  setTimeout(() => {
+    $("#cliHint").textContent = compiling
+      ? "已开始下载（编译版）。装完直接登录，不用填地址。"
+      : "已开始下载（通用版）。装完在登录页填上面那个地址即可。";
+  }, 1500);
+}
+
+$("#cliBuild").addEventListener("click", () => cliDownload("auto"));
+$("#cliBuildRaw").addEventListener("click", () => cliDownload("universal"));
 
 /* ---------------- 意见反馈 ---------------- */
 const FB_STATUS = { new: "待处理", read: "已读", done: "已处理" };

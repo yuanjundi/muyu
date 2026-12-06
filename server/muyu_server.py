@@ -468,7 +468,8 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             self.close_connection = True
 
-    def _send_bytes(self, data: bytes, content_type: str, filename: str = "") -> None:
+    def _send_bytes(self, data: bytes, content_type: str, filename: str = "",
+                    extra_headers: list | None = None) -> None:
         """发内存里的二进制（例如动态打包的客户端安装包 zip）。"""
         try:
             self.send_response(200)
@@ -478,6 +479,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Content-Disposition",
                                  'attachment; filename="%s"' % filename)
             self.send_header("Cache-Control", "no-store")
+            for key, value in (extra_headers or []):
+                self.send_header(key, value)
             self._common_headers()
             self.end_headers()
             self.wfile.write(data)

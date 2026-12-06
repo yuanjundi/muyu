@@ -528,13 +528,14 @@ def api_settings_test_sms(h, body: bytes) -> None:
 # --------------------------------------------------------------------------
 
 def api_client_info(h, body: bytes) -> None:
-    """模板是否就绪。前端据此决定「生成安装包」能不能点。"""
+    """模板/编译服务状态。前端据此决定按钮文案。"""
     _authorize(h)
     import client_pack
     import auth_mode
     base = str(h.app.cfg.get("public_url") or "").strip()
     h._ok(ready=client_pack.apk_ready(), size=client_pack.apk_size(),
-          baseUrl=base, authMode=auth_mode.mode(h.app))
+          baseUrl=base, authMode=auth_mode.mode(h.app),
+          builder=client_pack.builder_status())
 
 
 def api_client_download(h, body: bytes) -> None:
@@ -542,6 +543,7 @@ def api_client_download(h, body: bytes) -> None:
 
     `base`：写进说明里的服务器地址（默认取 public_url）
     `lan` ：可选的局域网地址，家里连 WiFi 时用
+    `mode`：auto（默认，有编译服务就编译）/ compile / universal
     """
     _authorize(h)
     import client_pack
@@ -549,17 +551,25 @@ def api_client_download(h, body: bytes) -> None:
     q = parse_qs(h.path.partition("?")[2])
     base = (q.get("base") or [""])[0].strip()
     lan = (q.get("lan") or [""])[0].strip()
+    mode = (q.get("mode") or ["auto"])[0].strip().lower()
+    if mode not in ("auto", "compile", "universal"):
+        mode = "auto"
     if not base:
         base = str(h.app.cfg.get("public_url") or "").strip()
     if not base.startswith(("https://", "http://")):
         raise AdminError(400, "BAD_URL", "服务器地址要以 https:// 开头")
     try:
-        data = client_pack.build(base.rstrip("/"), lan)
+        data, used, note = client_pack.build(base, lan, mode)
     except FileNotFoundError as exc:
         raise AdminError(500, "NO_TEMPLATE", str(exc))
-    h.app.store.audit("client_pack", "admin", h._client_ip(), base)
+    except Exception as exc:
+        raise AdminError(500, "BUILD_FAILED", str(exc)[:400])
+    h.app.store.audit("client_pack", "admin", h._client_ip(),
+                      "%s mode=%s used=%s" % (base, mode, used))
     h._send_bytes(data, "application/zip",
-                  client_pack.filename(base.rstrip("/")))
+                  client_pack.filename(base, used),
+                  extra_headers=[("X-Muyu-Mode", used),
+                                 ("X-Muyu-Warning", note[:200])])
 
 
 # --------------------------------------------------------------------------

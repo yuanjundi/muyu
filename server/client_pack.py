@@ -134,9 +134,10 @@ def build_via_builder(base_url: str, cert_pin: str = "") -> bytes:
 
 # ---------------------------------------------------------------- 打包
 
-def _readme(base_url: str, host_hint: str, compiled: bool) -> str:
+def _readme(base_url: str, host_hint: str, compiled: bool, is_admin: bool = False) -> str:
     lan = (host_hint or "").strip()
-    lines = ["电子木鱼 · 客户端安装包", "=" * 34, ""]
+    app_label = "手机端管理后台" if is_admin else "客户端"
+    lines = ["电子木鱼 · %s 安装包" % app_label, "=" * 34, ""]
     if compiled:
         lines += [
             "【本包已内置服务器地址】",
@@ -151,16 +152,17 @@ def _readme(base_url: str, host_hint: str, compiled: bool) -> str:
     if lan and lan.rstrip("/") != base_url.rstrip("/"):
         lines += ["【局域网地址（在家连 WiFi 时更快）】", "  " + lan, ""]
 
-    lines += ["【安装步骤】", "  1. 安装 muyu.apk（首次安装需允许「安装未知来源应用」）"]
+    apk_file = "muyu-admin.apk" if is_admin else "muyu.apk"
+    lines += ["【安装步骤】", "  1. 安装 " + apk_file + "（首次安装需允许「安装未知来源应用」）"]
     if compiled:
         lines += [
             "  2. 打开 App，直接用账号登录即可",
-            "  3. 输入账号 + 激活码（账号由管理员开通）",
+            "  3. 用后台账号密码登录（和网页后台同一套账号）",
         ]
     else:
         lines += [
             "  2. 打开 App，登录页有「服务器地址」一栏，把上面的地址填进去并保存",
-            "  3. 输入账号 + 激活码（账号由管理员开通）",
+            "  3. 用后台账号密码登录（和网页后台同一套账号）",
         ]
 
     lines += [
@@ -170,8 +172,7 @@ def _readme(base_url: str, host_hint: str, compiled: bool) -> str:
         "  重新下载这个安装包即可。",
         "",
         "【没有账号？】",
-        "  激活码模式：让管理员在后台「用户」页建号，把激活码发给你。",
-        "  手机验证码模式：直接在登录页注册手机号。",
+        "  管理后台用的是后台管理员账号（网页后台那套），不是普通用户账号。",
         "",
     ]
     if compiled:
@@ -191,8 +192,11 @@ def _readme(base_url: str, host_hint: str, compiled: bool) -> str:
 
 
 def build(base_url: str, host_hint: str = "", mode: str = "auto",
-          cert_pin: str = "", state_dir: str = "") -> tuple:
+          cert_pin: str = "", state_dir: str = "", target: str = "app") -> tuple:
     """打包 zip，返回 (zip 字节, 实际模式 compile|universal, 附注)。
+
+    target: "app" = 游戏客户端（默认），"admin" = 手机端管理后台。
+    admin 没有通用模板可退，所以 target=admin 时必须有编译模块，否则报错。
 
     编译来源优先级：本地编译模块（后台传的 zip） > 远程 builder 容器 > 通用模板。
     """
@@ -200,6 +204,7 @@ def build(base_url: str, host_hint: str = "", mode: str = "auto",
     used = "universal"
     apk = None
     note = ""
+    is_admin = target == "admin"
 
     if mode in ("auto", "compile"):
         # 1) 本地模块
@@ -210,15 +215,16 @@ def build(base_url: str, host_hint: str = "", mode: str = "auto",
                 st = builder_local.status(state_dir)
                 local_installed = st.get("installed", False)
                 if local_installed:
-                    out = os.path.join(state_dir, "builder-out-%d.apk" % os.getpid())
+                    out = os.path.join(state_dir, "builder-out-%d-%s.apk"
+                                       % (os.getpid(), target))
                     try:
-                        r = builder_local.build(state_dir, base_url, out)
+                        r = builder_local.build(state_dir, base_url, out, target=target)
                         if r["ok"]:
                             with open(out, "rb") as fh:
                                 apk = fh.read()
                             used = "compile"
                         else:
-                            note = "模块编译失败，已退回通用包：%s" % (r.get("error") or "")
+                            note = "模块编译失败：%s" % (r.get("error") or "")
                     finally:
                         try:
                             if os.path.isfile(out):
@@ -226,10 +232,10 @@ def build(base_url: str, host_hint: str = "", mode: str = "auto",
                         except OSError:
                             pass
             except Exception as exc:
-                note = "模块调用异常，已退回通用包：%s" % str(exc)[:200]
+                note = "模块调用异常：%s" % str(exc)[:200]
 
-        # 2) 远程 builder 容器（没装模块时才用）
-        if apk is None and not local_installed and BUILDER_URL:
+        # 2) 远程 builder 容器（只支持 app）
+        if apk is None and not is_admin and not local_installed and BUILDER_URL:
             st = builder_status()
             if st.get("online") and st.get("kind") == "remote" and st.get("sdk"):
                 try:
@@ -241,19 +247,31 @@ def build(base_url: str, host_hint: str = "", mode: str = "auto",
                 note = "编译能力不可用，已用通用包：%s" % st.get("reason", "")
 
     if apk is None:
-        if not apk_ready():
-            raise FileNotFoundError(
-                "既没有可用的编译能力，也没有通用 APK 模板（server/apk/muyu.apk）")
-        with open(APK_PATH, "rb") as fh:
-            apk = fh.read()
+        if is_admin:
+            # 管理端没有「通用模板」，只能用镜像里自带的通用包
+            if not admin_apk_ready():
+                raise FileNotFoundError(
+                    "编译出一份管理端需要编译模块；服务端也没有通用管理端 APK")
+            with open(ADMIN_APK_PATH, "rb") as fh:
+                apk = fh.read()
+            note = note or "没有编译模块，给的是通用管理端（登录页手填地址）"
+        else:
+            if not apk_ready():
+                raise FileNotFoundError(
+                    "既没有可用的编译能力，也没有通用 APK 模板（server/apk/muyu.apk）")
+            with open(APK_PATH, "rb") as fh:
+                apk = fh.read()
 
     buf = io.BytesIO()
+    apk_name = "muyu-admin.apk" if is_admin else APK_NAME
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
         # APK 本身已是压缩格式，用 STORED，省一次没有收益的压缩
-        zf.writestr(zipfile.ZipInfo(APK_NAME), apk, compress_type=zipfile.ZIP_STORED)
-        zf.writestr("安装说明.txt", _readme(base_url, host_hint, used == "compile"))
+        zf.writestr(zipfile.ZipInfo(apk_name), apk, compress_type=zipfile.ZIP_STORED)
+        zf.writestr("安装说明.txt",
+                    _readme(base_url, host_hint, used == "compile", is_admin))
         zf.writestr("deploy.json", json.dumps({
             "server": base_url,
+            "target": target,
             "mode": "compiled" if used == "compile" else "universal",
             "note": ("地址已内置，装完直接登录" if used == "compile"
                      else "装完在登录页填上面这个地址"),
@@ -262,8 +280,9 @@ def build(base_url: str, host_hint: str = "", mode: str = "auto",
     return (buf.getvalue(), used, note)
 
 
-def filename(base_url: str, used: str = "universal") -> str:
+def filename(base_url: str, used: str = "universal", target: str = "app") -> str:
     host = base_url.replace("https://", "").replace("http://", "")
     host = host.split(":")[0].split("/")[0]
     safe = "".join(c if (c.isalnum() or c in "-._") else "_" for c in host)[:40]
-    return "muyu-client-%s-%s.zip" % (safe or "server", used)
+    kind = "admin" if target == "admin" else "client"
+    return "muyu-%s-%s-%s.zip" % (kind, safe or "server", used)

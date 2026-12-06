@@ -176,11 +176,17 @@ def remove(state_dir: str) -> None:
         shutil.rmtree(root, ignore_errors=True)
 
 
-def build(state_dir: str, server_url: str, out_apk: str) -> dict:
-    """调模块的 run.sh 编一个 APK。返回 {"ok":bool,"ms":int,"error":str,"log":str}。"""
+def build(state_dir: str, server_url: str, out_apk: str, target: str = "app") -> dict:
+    """调模块的 run.sh 编一个 APK。
+
+    target: "app" = 游戏客户端，"admin" = 手机端管理后台。
+    两个都用同一份 keystore 签名，所以同一台机器编出来的包可以覆盖安装。
+    """
     st = status(state_dir)
     if not st["installed"]:
         raise ModuleError("没有安装编译模块", "NOT_INSTALLED")
+    if target not in ("app", "admin"):
+        raise ModuleError("target 只能是 app 或 admin", "BAD_TARGET")
     run = os.path.join(_root(state_dir), RUN_SCRIPT)
     tmpdir = tempfile.mkdtemp(prefix="muyu-build-", dir=state_dir)
     env = dict(os.environ)
@@ -188,6 +194,7 @@ def build(state_dir: str, server_url: str, out_apk: str) -> dict:
         "MUYU_SERVER_URL": server_url,
         "MUYU_OUT_APK": out_apk,
         "MUYU_MODULE_DIR": _root(state_dir),
+        "MUYU_TARGET": target,
         "TMPDIR": tmpdir,
     })
     started = time.time()

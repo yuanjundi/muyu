@@ -97,7 +97,11 @@ class SettingsPage(act: MainActivity) : BasePage(act) {
         })
         cc.addView(Ui.vgap(act, 6f))
         cc.addView(Ui.button(act, "编译并下载（需装模块）").also { b ->
-            b.setOnClickListener { downloadClient("compile") }
+            b.setOnClickListener { downloadClient("compile", "app") }
+        })
+        cc.addView(Ui.vgap(act, 6f))
+        cc.addView(Ui.button(act, "编译管理端（地址内置）").also { b ->
+            b.setOnClickListener { downloadClient("compile", "admin") }
         })
         cc.addView(Ui.vgap(act, 6f))
         cc.addView(Ui.label(act, "通用包：装完在登录页填地址。编译版：地址已内置，装完直接登录（要先在后台装编译模块，首次几分钟）"))
@@ -109,23 +113,25 @@ class SettingsPage(act: MainActivity) : BasePage(act) {
         loadClientInfo()
     }
 
-    /** 通用包 / 编译版都走同一个接口，靠 mode 区分。 */
-    private fun downloadClient(mode: String) {
+    /** 通用包 / 编译版都走同一个接口，靠 mode + target 区分。 */
+    private fun downloadClient(mode: String, target: String = "app") {
         val base = serverBase
         if (base.isEmpty()) {
             post("还没拿到服务器地址，先下拉刷新")
             return
         }
-        post(if (mode == "universal") "正在下载通用包…" else "正在编译，可能要几分钟…")
+        val what = if (target == "admin") "管理端" else "客户端"
+        post(if (mode == "universal") "正在下载通用" + what + "…"
+             else "正在编译" + what + "，可能要几分钟…")
         Thread {
             try {
                 val q = "?base=" + java.net.URLEncoder.encode(base, "UTF-8") +
-                        "&mode=" + mode
+                        "&mode=" + mode + "&target=" + target
                 val bytes = act.api().getBytes("/mapi/client/download" + q)
                 val dir = java.io.File(
                         act.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS), "")
                 dir.mkdirs()
-                val f = java.io.File(dir, "muyu-client-" + mode + ".zip")
+                val f = java.io.File(dir, "muyu-" + target + "-" + mode + ".zip")
                 f.writeBytes(bytes)
                 act.runOnUiThread {
                     post("已保存 " + f.name + "（" + (bytes.size / 1048576) + " MB）")

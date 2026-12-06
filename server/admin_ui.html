@@ -288,6 +288,7 @@ body.glass nav button.on{
         <div class="muted" style="font-size:12px;margin-top:10px" id="cliHint">检查模板…</div>
         <div class="row" style="margin-top:10px">
           <button class="btn ghost" id="cliAdminApk">下载手机端后台 APK</button>
+          <button class="btn ghost" id="cliAdminBuild" style="margin-left:8px">编译管理端（地址内置）</button>
         </div>
         <div class="muted" style="font-size:12px;margin-top:6px">
           手机端管理后台（装完在登录页填本服务器的地址，用后台账号登录）。
@@ -1083,26 +1084,35 @@ async function loadClientInfo(){
   } catch(e) { $("#cliHint").textContent = "加载失败：" + e.message; }
 }
 
-function cliDownload(mode){
+function cliDownload(mode, target){
   const base = $("#cliBase").value.trim();
   if (!base) { toast("先填服务器地址", true); return; }
   const lan = $("#cliLan").value.trim();
   const url = "/admin/api/client/download?base=" + encodeURIComponent(base)
-            + "&lan=" + encodeURIComponent(lan) + "&mode=" + mode;
+            + "&lan=" + encodeURIComponent(lan)
+            + "&mode=" + mode + "&target=" + (target || "app");
   const compiling = mode !== "universal" && cliBuilder && cliBuilder.online && cliBuilder.sdk;
+  const what = target === "admin" ? "管理端" : "客户端";
   $("#cliHint").textContent = compiling
-    ? "正在现场编译…这一步可能要几分钟，别关页面。"
-    : "正在打包…";
+    ? "正在现场编译" + what + "…这一步可能要几分钟，别关页面。"
+    : "正在打包" + what + "…";
   window.location.href = url;
   setTimeout(() => {
     $("#cliHint").textContent = compiling
-      ? "已开始下载（编译版）。装完直接登录，不用填地址。"
-      : "已开始下载（通用版）。装完在登录页填上面那个地址即可。";
+      ? "已开始下载（编译版 " + what + "）。装完直接登录，不用填地址。"
+      : "已开始下载（通用版 " + what + "）。装完在登录页填上面那个地址即可。";
   }, 1500);
 }
 
-$("#cliBuild").addEventListener("click", () => cliDownload("auto"));
-$("#cliBuildRaw").addEventListener("click", () => cliDownload("universal"));
+$("#cliBuild").addEventListener("click", () => cliDownload("auto", "app"));
+$("#cliBuildRaw").addEventListener("click", () => cliDownload("universal", "app"));
+$("#cliAdminBuild").addEventListener("click", () => {
+  if (!cliBuilder || !cliBuilder.online || !cliBuilder.sdk) {
+    toast("没有编译模块，编不了管理端；可以先下左边的通用管理端", true);
+    return;
+  }
+  cliDownload("compile", "admin");
+});
 $("#cliAdminApk").addEventListener("click", () => {
   $("#cliHint").textContent = "开始下载手机端后台 APK…";
   window.location.href = "/admin/api/client/admin-apk";

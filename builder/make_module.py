@@ -40,6 +40,7 @@ MODULE_NAME = "muyu-module"
 
 RUN_SH = r"""#!/bin/sh
 # 编译入口：$1 = 服务器地址，$2 = 输出 APK 路径
+# 环境变量 MUYU_TARGET: app（默认，游戏客户端）| admin（手机端管理后台）
 set -e
 
 DIR=$(cd "$(dirname "$0")" && pwd)
@@ -52,15 +53,22 @@ export JAVA_TOOL_OPTIONS="-Dfile.encoding=UTF-8"
 
 SERVER_URL="$1"
 OUT_APK="$2"
+TARGET="${MUYU_TARGET:-app}"
 if [ -z "$SERVER_URL" ] || [ -z "$OUT_APK" ]; then
     echo "用法: run.sh <服务器地址> <输出APK路径>" >&2
     exit 2
 fi
 
+case "$TARGET" in
+    app)   MODULE=":app";   APK_REL="app/build/outputs/apk/release/app-release.apk" ;;
+    admin) MODULE=":admin"; APK_REL="admin/build/outputs/apk/release/admin-release.apk" ;;
+    *) echo "MUYU_TARGET 只能是 app 或 admin，收到：$TARGET" >&2; exit 2 ;;
+esac
+
 cd "$DIR/android"
 chmod +x ./gradlew 2>/dev/null || true
 
-./gradlew :app:assembleRelease \
+./gradlew "$MODULE:assembleRelease" \
     --no-daemon --console=plain \
     -Dorg.gradle.vfs.watch=false \
     -Pmuyu.serverUrl="$SERVER_URL" \
@@ -69,14 +77,14 @@ chmod +x ./gradlew 2>/dev/null || true
     -Pandroid.injected.signing.key.alias="muyu" \
     -Pandroid.injected.signing.key.password="muyu-module"
 
-APK="$DIR/android/app/build/outputs/apk/release/app-release.apk"
+APK="$DIR/android/$APK_REL"
 if [ ! -f "$APK" ]; then
-    echo "没找到编译产物 app-release.apk" >&2
+    echo "没找到编译产物 $APK_REL" >&2
     exit 3
 fi
 mkdir -p "$(dirname "$OUT_APK")"
 cp "$APK" "$OUT_APK"
-echo "APK 已输出到 $OUT_APK"
+echo "APK 已输出到 $OUT_APK（$TARGET）"
 """
 
 

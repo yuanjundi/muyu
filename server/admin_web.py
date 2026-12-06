@@ -569,22 +569,27 @@ def api_client_download(h, body: bytes) -> None:
     mode = (q.get("mode") or ["auto"])[0].strip().lower()
     if mode not in ("auto", "compile", "universal"):
         mode = "auto"
+    target = (q.get("target") or ["app"])[0].strip().lower()
+    if target not in ("app", "admin"):
+        target = "app"
     if not base:
         base = str(h.app.cfg.get("public_url") or "").strip()
     if not base.startswith(("https://", "http://")):
         raise AdminError(400, "BAD_URL", "服务器地址要以 https:// 开头")
     try:
         data, used, note = client_pack.build(base, lan, mode,
-                                             state_dir=h.app.cfg["state_dir"])
+                                             state_dir=h.app.cfg["state_dir"],
+                                             target=target)
     except FileNotFoundError as exc:
         raise AdminError(500, "NO_TEMPLATE", str(exc))
     except Exception as exc:
         raise AdminError(500, "BUILD_FAILED", str(exc)[:400])
     h.app.store.audit("client_pack", "admin", h._client_ip(),
-                      "%s mode=%s used=%s" % (base, mode, used))
+                      "%s target=%s mode=%s used=%s" % (base, target, mode, used))
     h._send_bytes(data, "application/zip",
-                  client_pack.filename(base, used),
+                  client_pack.filename(base, used, target),
                   extra_headers=[("X-Muyu-Mode", used),
+                                 ("X-Muyu-Target", target),
                                  ("X-Muyu-Warning", note[:200])])
 
 

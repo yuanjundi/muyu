@@ -15,10 +15,24 @@ object Cfg {
         sp = ctx.getSharedPreferences("muyu_cfg", Context.MODE_PRIVATE)
     }
 
+    /**
+     * 服务器地址。
+     *
+     * 通用版（BuildConfig.LOCK_SERVER=false）：默认取内置值，用户可以在登录页改；
+     * 编译版（LOCK_SERVER=true）：永远返回内置值，本地存的东西一律忽略 ——
+     * 这样「编译进去的地址」才是真的改不掉，不是界面上藏个输入框那么简单。
+     */
     var serverUrl: String
-        get() = sp.getString("server_url", BuildConfig.DEFAULT_SERVER_URL)?.trim()
-            ?.trimEnd('/') ?: BuildConfig.DEFAULT_SERVER_URL
-        set(value) = sp.edit().putString("server_url", value.trim().trimEnd('/')).apply()
+        get() {
+            if (BuildConfig.LOCK_SERVER) return BuildConfig.DEFAULT_SERVER_URL.trimEnd('/')
+            return sp.getString("server_url", BuildConfig.DEFAULT_SERVER_URL)?.trim()
+                ?.trimEnd('/') ?: BuildConfig.DEFAULT_SERVER_URL
+        }
+        set(value) {
+            // 锁定时写入无效，避免 SP 里留一份和内置值不一致的脏数据
+            if (BuildConfig.LOCK_SERVER) return
+            sp.edit().putString("server_url", value.trim().trimEnd('/')).apply()
+        }
 
     var soundIndex: Int
         get() = sp.getInt("sound", 0)

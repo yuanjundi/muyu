@@ -11,6 +11,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.muyu.admin.AdminApp
+import com.muyu.admin.BuildConfig
 import com.muyu.admin.net.Api
 import com.muyu.admin.net.ApiException
 import org.json.JSONObject
@@ -55,12 +56,18 @@ class LoginActivity : Activity() {
         root.addView(Ui.tv(this, "手机端后台 · 只走 API", 12f, Ui.MUTED)
             .apply { setPadding(0, Ui.dp(this@LoginActivity, 6f), 0, Ui.dp(this@LoginActivity, 26f)) })
 
-        root.addView(Ui.label(this, "服务器地址"))
-        edServer = Ui.input(this, "https://your-domain:28443").apply {
-            setText(p.server)
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+        // 编译版把服务器地址固化进包了，不给输入框；通用版才让用户填
+        if (!BuildConfig.LOCK_SERVER) {
+            root.addView(Ui.label(this, "服务器地址"))
+            edServer = Ui.input(this, "https://your-domain:28443").apply {
+                setText(p.server)
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            }
+            root.addView(edServer, Ui.lp().also { it.bottomMargin = Ui.dp(this, 12f) })
+        } else {
+            root.addView(Ui.tv(this, p.server, 12f, Ui.MUTED)
+                .apply { setPadding(0, 0, 0, Ui.dp(this@LoginActivity, 12f)) })
         }
-        root.addView(edServer, Ui.lp().also { it.bottomMargin = Ui.dp(this, 12f) })
 
         root.addView(Ui.label(this, "账号"))
         edUser = Ui.input(this, "后台账号").apply { setText(p.username) }
@@ -114,7 +121,8 @@ class LoginActivity : Activity() {
     }
 
     private fun submit(auto: Boolean = false) {
-        val server = edServer.text.toString().trim()
+        val server = if (BuildConfig.LOCK_SERVER) app.prefs.server
+                     else edServer.text.toString().trim()
         val user = edUser.text.toString().trim()
         val pass = edPass.text.toString()
         if (server.isBlank() || user.isBlank() || pass.isBlank()) {

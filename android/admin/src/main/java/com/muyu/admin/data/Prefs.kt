@@ -13,9 +13,18 @@ class Prefs(ctx: Context) {
 
     private val sp = ctx.applicationContext.getSharedPreferences("muyu_admin", Context.MODE_PRIVATE)
 
+    /**
+     * 服务器地址。编译版（LOCK_SERVER=true）永远用打包时写进来的值，
+     * 本地存什么都不算数；通用版才允许用户在登录页改。
+     */
     var server: String
-        get() = sp.getString("server", BuildConfig.DEFAULT_SERVER_URL) ?: BuildConfig.DEFAULT_SERVER_URL
-        set(v) = sp.edit().putString("server", v.trim().trimEnd('/')).apply()
+        get() = if (BuildConfig.LOCK_SERVER) BuildConfig.DEFAULT_SERVER_URL.trimEnd('/')
+                else (sp.getString("server", BuildConfig.DEFAULT_SERVER_URL)
+                        ?: BuildConfig.DEFAULT_SERVER_URL)
+        set(v) {
+            if (BuildConfig.LOCK_SERVER) return
+            sp.edit().putString("server", v.trim().trimEnd('/')).apply()
+        }
 
     var username: String
         get() = sp.getString("username", "") ?: ""

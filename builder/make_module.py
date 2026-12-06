@@ -72,6 +72,7 @@ chmod +x ./gradlew 2>/dev/null || true
     --no-daemon --console=plain \
     -Dorg.gradle.vfs.watch=false \
     -Pmuyu.serverUrl="$SERVER_URL" \
+    -Pmuyu.lockServer=true \
     -Pandroid.injected.signing.store.file="$DIR/keystore.jks" \
     -Pandroid.injected.signing.store.password="muyu-module" \
     -Pandroid.injected.signing.key.alias="muyu" \

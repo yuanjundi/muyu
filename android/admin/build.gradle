@@ -7,6 +7,8 @@ plugins {
 // 打包时可以 -Pmuyu.serverUrl=https://your.domain:28443 指定。
 def serverUrl = project.findProperty('muyu.serverUrl') ?: ''
 def certPin = project.findProperty('muyu.certPin') ?: ''
+// lockServer=true：把服务器地址和证书指纹固化进包，客户端不给修改入口（编译版）
+def lockServer = (project.findProperty('muyu.lockServer') ?: 'false').toString().toLowerCase() == 'true'
 
 android {
     namespace 'com.muyu.admin'
@@ -20,6 +22,7 @@ android {
         versionName "1.2.5"
         buildConfigField "String", "DEFAULT_SERVER_URL", "\"${serverUrl}\""
         buildConfigField "String", "CERT_PIN_SHA256", "\"${certPin}\""
+        buildConfigField "boolean", "LOCK_SERVER", "${lockServer}"
     }
 
     signingConfigs {

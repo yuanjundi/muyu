@@ -96,8 +96,8 @@ class LoginActivity : AppCompatActivity() {
             setPadding(0, dp(6f), 0, dp(26f))
         })
 
-        // 开源版不内置服务器地址：没配过就让人先填，否则登录必然连不上
-        if (Cfg.serverUrl.isBlank()) {
+        // 编译版把地址固化了，不给改；通用版没配过地址就让人先填，否则登录必然连不上
+        if (!BuildConfig.LOCK_SERVER && Cfg.serverUrl.isBlank()) {
             root.addView(label("服务器地址"))
             val etServer = edit("https://your-domain:28443", InputType.TYPE_TEXT_VARIATION_URI)
             root.addView(etServer, lp())

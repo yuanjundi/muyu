@@ -140,14 +140,23 @@ def _readme(base_url: str, host_hint: str, compiled: bool, is_admin: bool = Fals
     lines = ["电子木鱼 · %s 安装包" % app_label, "=" * 34, ""]
     if compiled:
         lines += [
-            "【本包已内置服务器地址】",
+            "【本包已固化服务器地址】",
             "  " + base_url,
             "",
-            "  装上直接打开就能登录，不用填地址。",
+            "  地址已经编译进安装包，界面里没有修改入口 —— 这是有意为之：",
+            "  这一份就是给「只连这台服务器」的人用的，装完直接用。",
+            "  要换服务器，得让管理员重新生成一份。",
             "",
         ]
     else:
-        lines += ["【服务器地址】", "  " + base_url, ""]
+        lines += [
+            "【服务器地址】",
+            "  " + base_url,
+            "",
+            "  这一份是通用版：装完在登录页把地址填进去，之后随时可以改。",
+            "  要给多台服务器用、或者地址还没定下来，就用这个。",
+            "",
+        ]
 
     if lan and lan.rstrip("/") != base_url.rstrip("/"):
         lines += ["【局域网地址（在家连 WiFi 时更快）】", "  " + lan, ""]
@@ -156,7 +165,7 @@ def _readme(base_url: str, host_hint: str, compiled: bool, is_admin: bool = Fals
     lines += ["【安装步骤】", "  1. 安装 " + apk_file + "（首次安装需允许「安装未知来源应用」）"]
     if compiled:
         lines += [
-            "  2. 打开 App，直接用账号登录即可",
+            "  2. 打开 App，直接用账号登录（地址已固化，不用填）",
             "  3. 用后台账号密码登录（和网页后台同一套账号）",
         ]
     else:
@@ -177,15 +186,16 @@ def _readme(base_url: str, host_hint: str, compiled: bool, is_admin: bool = Fals
     ]
     if compiled:
         lines += [
-            "【这一份是现场编译的】",
-            "  服务器地址已经写进包内，签名用的是编译服务自己的自签密钥。",
+            "【这一份是编译版】",
+            "  服务器地址和证书指纹都在打包时写死了，App 读到的就是编译进去的那份，",
+            "  本地存了别的值也不会生效。签名用编译模块自己的自签密钥。",
             "",
         ]
     else:
         lines += [
-            "【这一份是通用包】",
-            "  想要「装完直接能用」的版本，可以让管理员启用编译服务（builder/），",
-            "  之后重新生成即可。",
+            "【这一份是通用版】",
+            "  服务器地址只是「默认值」，用户能在登录页改，也能随时换到别的服务器。",
+            "  想要「装完直接用、不给改」的版本，让管理员装编译模块后重新生成。",
             "",
         ]
     return "\n".join(lines)
@@ -273,8 +283,8 @@ def build(base_url: str, host_hint: str = "", mode: str = "auto",
             "server": base_url,
             "target": target,
             "mode": "compiled" if used == "compile" else "universal",
-            "note": ("地址已内置，装完直接登录" if used == "compile"
-                     else "装完在登录页填上面这个地址"),
+            "note": ("地址已固化进包，界面上改不了" if used == "compile"
+                     else "地址可改：装完在登录页填，之后随时换"),
             "warning": note,
         }, ensure_ascii=False, indent=2))
     return (buf.getvalue(), used, note)

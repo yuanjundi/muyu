@@ -418,8 +418,9 @@ MOBILE_API = {
     ("POST", "settings"): wrap(admin_web.api_settings),
     ("POST", "settings/test-sms"): wrap(admin_web.api_settings_test_sms),
 
-    # ---- 客户端安装包：状态查询（下载走电脑后台，手机端只做信息展示）----
+    # ---- 客户端安装包：状态 + 直接下载（通用 / 编译版）----
     ("GET", "client/info"): wrap(admin_web.api_client_info),
+    ("GET", "client/download"): wrap(admin_web.api_client_download),
 
     # ---- 用户意见反馈（复用 feedback.py 的后台实现）----
     ("GET", "feedback/list"): wrap(feedback.admin_list),

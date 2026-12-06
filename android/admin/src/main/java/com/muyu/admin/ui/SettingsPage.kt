@@ -22,6 +22,7 @@ class SettingsPage(act: MainActivity) : BasePage(act) {
     private lateinit var phoneIn: EditText
     private lateinit var tvHint: android.widget.TextView
     private lateinit var cliHint: android.widget.TextView
+    private var serverBase = ""
 
     override fun refresh() {
         clear()
@@ -83,7 +84,7 @@ class SettingsPage(act: MainActivity) : BasePage(act) {
         })
         body.addView(tc)
 
-        // ---- 客户端安装包（与电脑后台同一接口，这里做状态展示 + 复制地址）----
+        // ---- 客户端安装包（与电脑后台同一接口，这里能直接下载）----
         body.addView(Ui.section(act, "客户端安装包"))
         val cc = Ui.card(act)
         cc.addView(Ui.label(act, "开源版不提供成品 APK，由每套部署自己生成"))
@@ -91,22 +92,64 @@ class SettingsPage(act: MainActivity) : BasePage(act) {
         cliHint = Ui.label(act, "检查模板…")
         cc.addView(cliHint)
         cc.addView(Ui.vgap(act, 8f))
-        cc.addView(Ui.button(act, "复制服务器地址").also { b ->
-            b.setOnClickListener {
-                val v = (cliHint.tag as? String).orEmpty()
-                if (v.isEmpty()) { post("还没有拿到服务器地址"); return@setOnClickListener }
-                val cm = act.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
-                        as android.content.ClipboardManager
-                cm.setPrimaryClip(android.content.ClipData.newPlainText("server", v))
-                post("已复制：" + v)
-            }
+        cc.addView(Ui.button(act, "下载通用安装包").also { b ->
+            b.setOnClickListener { downloadClient("universal") }
         })
         cc.addView(Ui.vgap(act, 6f))
-        cc.addView(Ui.label(act, "打包含 APK 的完整安装包，请在电脑后台「设置」页操作"))
+        cc.addView(Ui.button(act, "编译并下载（需装模块）").also { b ->
+            b.setOnClickListener { downloadClient("compile") }
+        })
+        cc.addView(Ui.vgap(act, 6f))
+        cc.addView(Ui.label(act, "通用包：装完在登录页填地址。编译版：地址已内置，装完直接登录（要先在后台装编译模块，首次几分钟）"))
+        cc.addView(Ui.vgap(act, 6f))
+        cc.addView(Ui.label(act, "下载后可直接分享给别人；也可用文件管理器在 Android/data 下取"))
         body.addView(cc)
 
         loadSettings()
         loadClientInfo()
+    }
+
+    /** 通用包 / 编译版都走同一个接口，靠 mode 区分。 */
+    private fun downloadClient(mode: String) {
+        val base = serverBase
+        if (base.isEmpty()) {
+            post("还没拿到服务器地址，先下拉刷新")
+            return
+        }
+        post(if (mode == "universal") "正在下载通用包…" else "正在编译，可能要几分钟…")
+        Thread {
+            try {
+                val q = "?base=" + java.net.URLEncoder.encode(base, "UTF-8") +
+                        "&mode=" + mode
+                val bytes = act.api().getBytes("/mapi/client/download" + q)
+                val dir = java.io.File(
+                        act.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS), "")
+                dir.mkdirs()
+                val f = java.io.File(dir, "muyu-client-" + mode + ".zip")
+                f.writeBytes(bytes)
+                act.runOnUiThread {
+                    post("已保存 " + f.name + "（" + (bytes.size / 1048576) + " MB）")
+                    shareFile(f)
+                }
+            } catch (e: Exception) {
+                val msg = if (e is ApiException) e.message else (e.message ?: e.javaClass.simpleName)
+                act.runOnUiThread { post("失败：" + msg) }
+            }
+        }.start()
+    }
+
+    private fun shareFile(f: java.io.File) {
+        try {
+            val uri = androidx.core.content.FileProvider.getUriForFile(
+                    act, act.packageName + ".fileprovider", f)
+            val i = android.content.Intent(android.content.Intent.ACTION_SEND)
+            i.type = "application/zip"
+            i.putExtra(android.content.Intent.EXTRA_STREAM, uri)
+            i.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            act.startActivity(android.content.Intent.createChooser(i, "发送安装包"))
+        } catch (e: Exception) {
+            post("已保存，可从文件管理器取：\n" + f.absolutePath)
+        }
     }
 
     private fun loadClientInfo() {
@@ -114,9 +157,15 @@ class SettingsPage(act: MainActivity) : BasePage(act) {
             r.onSuccess { d ->
                 val base = d.optString("baseUrl")
                 val ready = d.optBoolean("ready")
-                cliHint.tag = base
-                cliHint.text = (if (ready) "模板就绪（" + (d.optLong("size") / 1048576) + " MB）" else "服务端缺少 APK 模板")
-                if (base.isNotEmpty()) cliHint.text = cliHint.text.toString() + "\n服务器：" + base
+                serverBase = base
+                val mod = d.optJSONObject("module")
+                val installed = mod?.optBoolean("installed") ?: false
+                cliHint.text = buildString {
+                    append(if (ready) "模板就绪（" + (d.optLong("size") / 1048576) + " MB）"
+                           else "服务端缺少 APK 模板")
+                    append(if (installed) " · 编译模块已装" else " · 未装编译模块（只能下通用包）")
+                    if (base.isNotEmpty()) append("\n服务器：" + base)
+                }
             }.onFailure { e ->
                 cliHint.text = "加载失败：" + (if (e is ApiException) e.message else "网络错误")
             }

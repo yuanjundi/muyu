@@ -468,6 +468,22 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             self.close_connection = True
 
+    def _send_bytes(self, data: bytes, content_type: str, filename: str = "") -> None:
+        """发内存里的二进制（例如动态打包的客户端安装包 zip）。"""
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(data)))
+            if filename:
+                self.send_header("Content-Disposition",
+                                 'attachment; filename="%s"' % filename)
+            self.send_header("Cache-Control", "no-store")
+            self._common_headers()
+            self.end_headers()
+            self.wfile.write(data)
+        except (BrokenPipeError, ConnectionResetError):
+            self.close_connection = True
+
     def _ok(self, **payload) -> None:
         payload.setdefault("ok", True)
         payload["serverTime"] = int(time.time())
@@ -1228,6 +1244,8 @@ ROUTES = {
     ("GET", "/admin/api/settings"): admin_web.api_settings,
     ("POST", "/admin/api/settings"): admin_web.api_settings,
     ("POST", "/admin/api/settings/test-sms"): admin_web.api_settings_test_sms,
+    ("GET", "/admin/api/client/info"): admin_web.api_client_info,
+    ("GET", "/admin/api/client/download"): admin_web.api_client_download,
     ("GET", "/admin/api/users"): admin_web.api_users,
     ("POST", "/admin/api/user/create"): admin_web.api_user_create,
     ("POST", "/admin/api/user/bind"): admin_web.api_user_bind,

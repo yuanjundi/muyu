@@ -26,9 +26,6 @@ docker/data/
 *.激活信息.txt
 dist/
 
-# --- 发布产物：只有 release/ 下的是要随仓库分发的，其他目录的 apk 一律忽略 ---
-!release/**/*.apk
-!release/**/*.zip
 
 # --- 针对特定部署写的运维/交付记录（含私有域名、NAS 路径、账号名） ---
 # fpk/：飞牛应用中心专用部署壳（写死了 NAS 路径），已被 docker/ 取代
@@ -51,6 +48,8 @@ android/local.properties
 *.apk
 *.aab
 *.ap_
+# 例外：服务端内置的通用客户端模板（不含任何地址），后台生成安装包要用
+!server/apk/*.apk
 .gradle/
 build/
 __pycache__/

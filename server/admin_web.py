@@ -524,6 +524,45 @@ def api_settings_test_sms(h, body: bytes) -> None:
 
 
 # --------------------------------------------------------------------------
+# 客户端安装包：通用 APK + 当前部署的地址说明，打成 zip 下载
+# --------------------------------------------------------------------------
+
+def api_client_info(h, body: bytes) -> None:
+    """模板是否就绪。前端据此决定「生成安装包」能不能点。"""
+    _authorize(h)
+    import client_pack
+    import auth_mode
+    base = str(h.app.cfg.get("public_url") or "").strip()
+    h._ok(ready=client_pack.apk_ready(), size=client_pack.apk_size(),
+          baseUrl=base, authMode=auth_mode.mode(h.app))
+
+
+def api_client_download(h, body: bytes) -> None:
+    """下载安装包。
+
+    `base`：写进说明里的服务器地址（默认取 public_url）
+    `lan` ：可选的局域网地址，家里连 WiFi 时用
+    """
+    _authorize(h)
+    import client_pack
+    from urllib.parse import parse_qs
+    q = parse_qs(h.path.partition("?")[2])
+    base = (q.get("base") or [""])[0].strip()
+    lan = (q.get("lan") or [""])[0].strip()
+    if not base:
+        base = str(h.app.cfg.get("public_url") or "").strip()
+    if not base.startswith(("https://", "http://")):
+        raise AdminError(400, "BAD_URL", "服务器地址要以 https:// 开头")
+    try:
+        data = client_pack.build(base.rstrip("/"), lan)
+    except FileNotFoundError as exc:
+        raise AdminError(500, "NO_TEMPLATE", str(exc))
+    h.app.store.audit("client_pack", "admin", h._client_ip(), base)
+    h._send_bytes(data, "application/zip",
+                  client_pack.filename(base.rstrip("/")))
+
+
+# --------------------------------------------------------------------------
 # 概览
 # --------------------------------------------------------------------------
 

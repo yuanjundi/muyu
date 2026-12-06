@@ -21,6 +21,7 @@ class SettingsPage(act: MainActivity) : BasePage(act) {
     private lateinit var appIn: EditText
     private lateinit var phoneIn: EditText
     private lateinit var tvHint: android.widget.TextView
+    private lateinit var cliHint: android.widget.TextView
 
     override fun refresh() {
         clear()
@@ -82,7 +83,44 @@ class SettingsPage(act: MainActivity) : BasePage(act) {
         })
         body.addView(tc)
 
+        // ---- 客户端安装包（与电脑后台同一接口，这里做状态展示 + 复制地址）----
+        body.addView(Ui.section(act, "客户端安装包"))
+        val cc = Ui.card(act)
+        cc.addView(Ui.label(act, "开源版不提供成品 APK，由每套部署自己生成"))
+        cc.addView(Ui.vgap(act, 6f))
+        cliHint = Ui.label(act, "检查模板…")
+        cc.addView(cliHint)
+        cc.addView(Ui.vgap(act, 8f))
+        cc.addView(Ui.button(act, "复制服务器地址").also { b ->
+            b.setOnClickListener {
+                val v = (cliHint.tag as? String).orEmpty()
+                if (v.isEmpty()) { post("还没有拿到服务器地址"); return@setOnClickListener }
+                val cm = act.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                        as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("server", v))
+                post("已复制：" + v)
+            }
+        })
+        cc.addView(Ui.vgap(act, 6f))
+        cc.addView(Ui.label(act, "打包含 APK 的完整安装包，请在电脑后台「设置」页操作"))
+        body.addView(cc)
+
         loadSettings()
+        loadClientInfo()
+    }
+
+    private fun loadClientInfo() {
+        act.run({ act.api().get("/mapi/client/info") }) { r ->
+            r.onSuccess { d ->
+                val base = d.optString("baseUrl")
+                val ready = d.optBoolean("ready")
+                cliHint.tag = base
+                cliHint.text = (if (ready) "模板就绪（" + (d.optLong("size") / 1048576) + " MB）" else "服务端缺少 APK 模板")
+                if (base.isNotEmpty()) cliHint.text = cliHint.text.toString() + "\n服务器：" + base
+            }.onFailure { e ->
+                cliHint.text = "加载失败：" + (if (e is ApiException) e.message else "网络错误")
+            }
+        }
     }
 
     private fun loadSettings() {

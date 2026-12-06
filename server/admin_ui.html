@@ -268,6 +268,22 @@ body.glass nav button.on{
       </div>
       <div class="muted" style="font-size:12px;margin-top:10px" id="smsHint"></div>
     </div>
+
+    <div class="panel">
+      <h2>客户端安装包</h2>
+      <div class="muted" style="font-size:12px;margin-bottom:10px">
+        开源版不提供成品 APK（成品包里会写死作者自己的服务器地址）。
+        这里按你当前的部署生成一个安装包：通用 APK + 一份写清楚地址和步骤的说明。
+      </div>
+      <label class="f">服务器地址</label>
+      <input type="text" id="cliBase" style="width:100%" placeholder="https://your.domain:28443">
+      <label class="f">局域网地址（可选，家里连 WiFi 用）</label>
+      <input type="text" id="cliLan" style="width:100%" placeholder="https://192.168.1.10:28443">
+      <div class="row" style="margin-top:14px">
+        <button class="btn" id="cliBuild">生成并下载安装包</button>
+      </div>
+      <div class="muted" style="font-size:12px;margin-top:10px" id="cliHint">检查模板…</div>
+    </div>
   </section>
 
   <!-- 意见反馈 -->
@@ -585,7 +601,7 @@ document.querySelectorAll("nav button").forEach(btn => {
     if (currentTab === "jam") loadJamRooms();
     if (currentTab === "feedback") loadFeedback();
     if (currentTab === "audit") loadAudit();
-    if (currentTab === "settings") loadSettings();
+    if (currentTab === "settings") { loadSettings(); loadClientInfo(); }
   });
 });
 
@@ -1012,6 +1028,31 @@ $("#smsTest").addEventListener("click", async () => {
     toast("短信已发出");
   } catch(e) { $("#smsHint").textContent = "发送失败：" + e.message; toast("发送失败", true); }
   finally { btn.disabled = false; btn.textContent = "发送测试短信"; }
+});
+
+/* ---------------- 客户端安装包 ---------------- */
+
+async function loadClientInfo(){
+  try {
+    const d = await api("/admin/api/client/info");
+    $("#cliBase").value = d.baseUrl || location.origin.replace(/:28444$/, ":28443");
+    $("#cliHint").textContent = d.ready
+      ? "模板就绪（" + (d.size / 1048576).toFixed(1) + " MB）· 当前登录方式：" + (d.authMode === "sms" ? "手机验证码" : "激活码")
+      : "服务端缺少 APK 模板，无法生成（需要 server/apk/muyu.apk）";
+    $("#cliBuild").disabled = !d.ready;
+  } catch(e) { $("#cliHint").textContent = "加载失败：" + e.message; }
+}
+
+$("#cliBuild").addEventListener("click", () => {
+  const base = $("#cliBase").value.trim();
+  if (!base) { toast("先填服务器地址", true); return; }
+  const lan = $("#cliLan").value.trim();
+  // 二进制的下载走浏览器地址栏，这样能带上后台的登录 Cookie
+  const url = "/admin/api/client/download?base=" + encodeURIComponent(base)
+            + "&lan=" + encodeURIComponent(lan);
+  $("#cliHint").textContent = "正在生成…（APK 约 5MB，稍等）";
+  window.location.href = url;
+  setTimeout(() => { $("#cliHint").textContent = "已开始下载。装完在登录页填上面那个地址即可。"; }, 1200);
 });
 
 /* ---------------- 意见反馈 ---------------- */

@@ -1,77 +1,102 @@
-# 电子木鱼 · 客户端编译服务（可选）
+# 电子木鱼 · 安卓编译模块
 
-默认不启用。不开它服务端也能用 —— 后台照样能生成安装包，只是里面的 APK 是
-**通用版**（首次启动手填服务器地址）。
+**默认不需要它。** 服务端镜像里不带 Android 工具链（否则镜像从 100MB 涨到 2GB）。
 
-开了它，后台就会**现场编译**一个把服务器地址写进包里的 APK，装完直接能用。
+不开编译能力时：后台照样能生成安装包，里面是**通用 APK**，装完在登录页手填服务器地址。
 
-## 开与不开的区别
+想要「装完直接能用」的版本，就在后台传一个编译模块 zip —— 模块自带 JDK + Android SDK +
+Gradle + 源码，服务端解压后现场编译，把服务器地址写进包里。
 
-| | 不开编译服务（默认） | 开了编译服务 |
+## 两种方式的对比
+
+| | 不传模块（默认） | 传了模块 |
 |---|---|---|
-| 后台生成安装包 | 通用 APK（镜像自带）+ 地址说明 | 现场编译的 APK（地址已内置） |
-| 用户装完 | 要在登录页填一次地址 | 直接登录，不用填 |
-| 额外磁盘 | 0 | 约 2–3 GB（JDK + Android SDK + Gradle 依赖） |
-| 首次生成 | 秒出 | 3–15 分钟（要下 Gradle 依赖） |
-| 之后生成 | 秒出 | 1–3 分钟（有缓存） |
-| 内存 | 基本不需要 | 编译时约 2 GB |
+| 安装包里的 APK | 通用版（镜像自带） | 现场编译，地址已内置 |
+| 用户装完 | 要在登录页填一次地址 | 直接登录 |
+| 生成耗时 | 秒出 | 首次 3–15 分钟，之后 1–3 分钟 |
+| 额外磁盘 | 0 | 模块 zip 大小（约 600–900MB） |
+| 怎么开 | 什么都不用做 | 后台上传模块 zip |
 
-服务端会自动探测：`/health` 通就用编译，不通就退回通用 APK。两边都不用手动切。
+服务端每次生成前会检查模块在不在，**装了就用编译、卸了自动退回通用模板**，不用改配置。
 
-## 启动
+## 模块从哪来
 
-> **前提**：编译服务要编 `android/` 里的源码，所以必须在**完整仓库**里启动
-> （`git clone` 下来的目录）。只下载 `docker/` 目录的部署包是编不了的 —— 那种情况
-> 用默认的通用模式就行。
-
-编译服务需要和主服务在同一个 Docker 网络里（默认就是），然后：
+在**有 Android 开发环境的机器**上跑一个脚本，把工具链和源码打包成 zip：
 
 ```bash
-cd docker
-docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+# 先把仓库 clone 下来（要 android/ 源码）
+git clone git@github.com:yuanjundi/muyu.git
+cd muyu
+
+python3 builder/make_module.py \
+    --jdk    /path/to/jdk-17 \
+    --sdk    "$ANDROID_HOME" \
+    --gradle /path/to/gradle-8.7 \
+    --out    muyu-builder-module.zip
 ```
 
-第一次构建镜像要拉 JDK 和 Android SDK（约 2GB），耐心等。
+参数说明：
 
-起来后确认：
+| 参数 | 是什么 |
+|---|---|
+| `--jdk` | JDK 17 的目录（比如 `~/.sdkman/candidates/java/17.0.13-tem`） |
+| `--sdk` | Android SDK 根目录，要有 `platforms/android-34` 和 `build-tools/34.0.0` |
+| `--gradle` | Gradle 8.7 发行版目录（含 `bin/gradle`） |
+| `--no-cache` | 不打包 Gradle 依赖缓存，zip 小一半，但模块首次编译要联网下依赖 |
 
-```bash
-docker compose logs -f muyu-builder
-# 应该看到：编译服务启动，端口 28500 / Android SDK: 就绪
-curl http://127.0.0.1:28500/health
+打出来的 zip 约 600–900MB，结构是：
+
+```
+muyu-module/
+├── run.sh           编译入口（服务端只认这个）
+├── jdk/             自带 JDK，不依赖宿主机
+├── sdk/             platform + build-tools
+├── gradle/          Gradle 发行版
+├── android/         客户端源码
+└── keystore.jks     自签密钥（签名稳定，可覆盖安装）
 ```
 
-然后回后台「设置 → 客户端安装包」，提示会变成「编译服务在线」，点生成就是编译模式了。
+## 怎么用
 
-## 关掉
+1. 打开后台 →「设置」→ 最下面的「安卓编译模块」
+2. 选那个 zip → 点「上传并安装」
+3. 等它解压完（几百 MB，看磁盘速度）
+4. 上面「客户端安装包」的提示会变成「已安装 … 生成安装包时会现场编译」
+5. 点「生成安装包」，等几分钟，拿到的是**编译版**
 
-```bash
-docker compose -f docker-compose.yml -f docker-compose.build.yml stop muyu-builder
-```
+想退回通用模式：点「卸载模块」，立刻生效。
 
-服务端探测失败（2 秒超时）会自动退回通用 APK，后台提示也跟着变回「通用模板」。
-不用改任何配置。
+## 为什么是上传模块，而不是另起一个容器
 
-## 签名
+单独跑 builder 容器那种做法，要么常驻吃资源，要么每次重新拉依赖，
+部署结构也多一个服务和一个网络。
 
-编译服务首次启动会自己生成一个 keystore（`/work/keystore.jks`，随卷保留），
-之后所有编译出来的 APK 签名一致，可以覆盖安装。
+后台上传模块的好处是**一个部署包搞定**：想要编译能力的人自己加一个 zip，
+不想要的人镜像还是 100MB。模块是静态文件，服务端只负责解压和调 `run.sh`，
+不碰 Android 工具链的细节。
 
-想换成自己的签名：把 keystore 拷到卷里，用环境变量指定：
+## 安全说明
 
-```yaml
-environment:
-  MUYU_BUILD_KEYSTORE: /work/my.jks
-  MUYU_BUILD_ALIAS: mykey
-  MUYU_BUILD_PASS: 你的密码
-```
+- 模块会以服务进程的身份执行 `run.sh`，**只上传你自己打的包**，别用来源不明的
+- 解压做了路径穿越防护（拒绝 `..`、绝对路径、盘符）；非法包直接拒绝，且不会破坏已装模块
+- 上传体积上限 3GB，单文件上限 4GB
+- 上传接口只在后台口（默认 `127.0.0.1:28444`）暴露，公网口一律 404
 
-（当前版本用内置自签密钥，改签名需要改 `build_server.py` 里的 `_ensure_keystore`。）
+## 常见问题
 
-## 资源和常见问题
+**上传到一半断了**
+服务端要求带 `Content-Length`（不支持 chunked），断开会丢弃临时文件，重传即可。
 
-- **镜像约 2GB**：JDK 17 + Android SDK platform 34 + build-tools 34
-- **首次编译慢**：Gradle 要下依赖，国内网络建议给 Docker 配代理
-- **内存不够**：`docker-compose.build.yml` 里限了 3GB，机器小的话编译会 OOM
-- **端口 28500 只给内部用**，不要映射到公网
-- **一次只编一个**：并发请求会排队，避免两边抢内存
+**编译报 "ANDROID_HOME 无效"**
+`--sdk` 指错了，或者 SDK 里缺 `platforms/android-34`、`build-tools/34.0.0`。
+
+**编译报找不到依赖**
+用了 `--no-cache` 打的包，模块首次编译要联网，机器没外网就会失败。
+换不加 `--no-cache` 的方式重打一个。
+
+**编译要多久**
+首次 3–15 分钟（Gradle 解析依赖），之后 1–3 分钟。服务端超时设的 30 分钟。
+
+**能换自己的签名吗**
+模块里的 `keystore.jks` 是脚本自动生成的自签密钥（口令 `muyu-module`）。
+想要自己的签名，替换这个文件并改 `run.sh` 里的口令即可。

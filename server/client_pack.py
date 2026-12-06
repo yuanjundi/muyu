@@ -45,27 +45,54 @@ def apk_size() -> int:
 
 # ---------------------------------------------------------------- builder
 
-def builder_status(timeout: float = BUILDER_PROBE_TIMEOUT) -> dict:
-    """探测编译服务。任何异常都当成「没开」，不让它阻塞生成流程。"""
+def builder_status(state_dir: str = "", timeout: float = BUILDER_PROBE_TIMEOUT) -> dict:
+    """探测编译能力。本地模块优先，其次远程 builder 容器。
+
+    任何异常都当成「没有」，不让它阻塞生成流程。
+    """
+    local = {"installed": False}
+    if state_dir:
+        try:
+            import builder_local
+            local = builder_local.status(state_dir)
+        except Exception:
+            local = {"installed": False}
+
+    if local.get("installed"):
+        return {
+            "online": True,
+            "kind": "module",
+            "sdk": True,
+            "reason": "",
+            "size": local.get("size", 0),
+            "installedAt": local.get("installedAt", ""),
+            "url": "",
+        }
+
     if not BUILDER_URL:
-        return {"online": False, "reason": "未配置 MUYU_BUILDER_URL", "url": ""}
+        return {"online": False, "kind": "none", "sdk": False,
+                "reason": "未安装编译模块", "url": ""}
     try:
         req = urllib.request.Request(BUILDER_URL + "/health",
                                      headers={"User-Agent": "muyu-server"})
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             data = json.loads(resp.read().decode("utf-8") or "{}")
         if not data.get("ok"):
-            return {"online": False, "reason": "编译服务返回异常", "url": BUILDER_URL}
+            return {"online": False, "kind": "remote", "sdk": False,
+                    "reason": "编译服务返回异常", "url": BUILDER_URL}
         return {
             "online": True,
+            "kind": "remote",
             "sdk": bool(data.get("sdk")),
             "jdk": str(data.get("jdk") or ""),
             "building": bool(data.get("building")),
             "lastBuildMs": int(data.get("lastBuildMs") or 0),
+            "reason": "",
             "url": BUILDER_URL,
         }
     except Exception as exc:
-        return {"online": False, "reason": "连不上：%s" % type(exc).__name__,
+        return {"online": False, "kind": "remote", "sdk": False,
+                "reason": "连不上编译服务：%s" % type(exc).__name__,
                 "url": BUILDER_URL}
 
 
@@ -147,29 +174,59 @@ def _readme(base_url: str, host_hint: str, compiled: bool) -> str:
 
 
 def build(base_url: str, host_hint: str = "", mode: str = "auto",
-          cert_pin: str = "") -> tuple:
-    """打包 zip，返回 (zip 字节, 实际模式 compile|universal, 附注)。"""
+          cert_pin: str = "", state_dir: str = "") -> tuple:
+    """打包 zip，返回 (zip 字节, 实际模式 compile|universal, 附注)。
+
+    编译来源优先级：本地编译模块（后台传的 zip） > 远程 builder 容器 > 通用模板。
+    """
     base_url = base_url.rstrip("/")
     used = "universal"
     apk = None
     note = ""
 
-    want_compile = mode in ("auto", "compile") and bool(BUILDER_URL)
-    if want_compile:
-        st = builder_status()
-        if st["online"] and st.get("sdk"):
+    if mode in ("auto", "compile"):
+        # 1) 本地模块
+        local_installed = False
+        if state_dir:
             try:
-                apk = build_via_builder(base_url, cert_pin)
-                used = "compile"
+                import builder_local
+                st = builder_local.status(state_dir)
+                local_installed = st.get("installed", False)
+                if local_installed:
+                    out = os.path.join(state_dir, "builder-out-%d.apk" % os.getpid())
+                    try:
+                        r = builder_local.build(state_dir, base_url, out)
+                        if r["ok"]:
+                            with open(out, "rb") as fh:
+                                apk = fh.read()
+                            used = "compile"
+                        else:
+                            note = "模块编译失败，已退回通用包：%s" % (r.get("error") or "")
+                    finally:
+                        try:
+                            if os.path.isfile(out):
+                                os.remove(out)
+                        except OSError:
+                            pass
             except Exception as exc:
-                note = "编译没成功，已退回通用包：%s" % str(exc)[:300]
-        else:
-            note = "编译服务不可用，已用通用包：%s" % st.get("reason", "")
+                note = "模块调用异常，已退回通用包：%s" % str(exc)[:200]
+
+        # 2) 远程 builder 容器（没装模块时才用）
+        if apk is None and not local_installed and BUILDER_URL:
+            st = builder_status()
+            if st.get("online") and st.get("kind") == "remote" and st.get("sdk"):
+                try:
+                    apk = build_via_builder(base_url, cert_pin)
+                    used = "compile"
+                except Exception as exc:
+                    note = "远程编译没成功，已退回通用包：%s" % str(exc)[:300]
+            elif not note:
+                note = "编译能力不可用，已用通用包：%s" % st.get("reason", "")
 
     if apk is None:
         if not apk_ready():
             raise FileNotFoundError(
-                "既没有可用的编译服务，也没有通用 APK 模板（server/apk/muyu.apk）")
+                "既没有可用的编译能力，也没有通用 APK 模板（server/apk/muyu.apk）")
         with open(APK_PATH, "rb") as fh:
             apk = fh.read()
 

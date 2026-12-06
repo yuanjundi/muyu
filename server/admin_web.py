@@ -528,14 +528,17 @@ def api_settings_test_sms(h, body: bytes) -> None:
 # --------------------------------------------------------------------------
 
 def api_client_info(h, body: bytes) -> None:
-    """模板/编译服务状态。前端据此决定按钮文案。"""
+    """编译能力 / 模板状态。前端据此决定按钮文案。"""
     _authorize(h)
     import client_pack
     import auth_mode
+    import builder_local
     base = str(h.app.cfg.get("public_url") or "").strip()
+    state_dir = h.app.cfg["state_dir"]
     h._ok(ready=client_pack.apk_ready(), size=client_pack.apk_size(),
           baseUrl=base, authMode=auth_mode.mode(h.app),
-          builder=client_pack.builder_status())
+          builder=client_pack.builder_status(state_dir),
+          module=builder_local.status(state_dir))
 
 
 def api_client_download(h, body: bytes) -> None:
@@ -559,7 +562,8 @@ def api_client_download(h, body: bytes) -> None:
     if not base.startswith(("https://", "http://")):
         raise AdminError(400, "BAD_URL", "服务器地址要以 https:// 开头")
     try:
-        data, used, note = client_pack.build(base, lan, mode)
+        data, used, note = client_pack.build(base, lan, mode,
+                                             state_dir=h.app.cfg["state_dir"])
     except FileNotFoundError as exc:
         raise AdminError(500, "NO_TEMPLATE", str(exc))
     except Exception as exc:
@@ -570,6 +574,42 @@ def api_client_download(h, body: bytes) -> None:
                   client_pack.filename(base, used),
                   extra_headers=[("X-Muyu-Mode", used),
                                  ("X-Muyu-Warning", note[:200])])
+
+
+# --------------------------------------------------------------------------
+# 安卓编译模块：后台上传 zip，解压后即可现场编译客户端
+# --------------------------------------------------------------------------
+
+def api_builder_info(h, body: bytes) -> None:
+    _authorize(h)
+    import builder_local
+    h._ok(**builder_local.status(h.app.cfg["state_dir"]))
+
+
+def api_builder_remove(h, body: bytes) -> None:
+    _authorize(h)
+    import builder_local
+    builder_local.remove(h.app.cfg["state_dir"])
+    h.app.store.audit("builder_remove", "admin", h._client_ip(), "")
+    h._ok(installed=False)
+
+
+def api_builder_upload(h, zip_path: str) -> None:
+    """接收已落盘的模块 zip，解压安装。zip_path 由 dispatch 流式写入。"""
+    _authorize(h)
+    import builder_local
+    try:
+        info = builder_local.install(h.app.cfg["state_dir"], zip_path)
+    except builder_local.ModuleError as exc:
+        raise AdminError(400, exc.code, str(exc))
+    finally:
+        try:
+            os.remove(zip_path)
+        except OSError:
+            pass
+    h.app.store.audit("builder_upload", "admin", h._client_ip(),
+                      "files=%s" % info.get("fileCount"))
+    h._ok(**info)
 
 
 # --------------------------------------------------------------------------

@@ -286,6 +286,22 @@ body.glass nav button.on{
         <button class="btn ghost" id="cliBuildRaw" style="margin-left:8px">只要通用版</button>
       </div>
       <div class="muted" style="font-size:12px;margin-top:10px" id="cliHint">检查模板…</div>
+
+      <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line,#e5e7eb)">
+        <div style="font-weight:600;margin-bottom:6px">安卓编译模块</div>
+        <div class="muted" style="font-size:12px;margin-bottom:10px">
+          默认镜像不带 Android 工具链（能省 2GB）。想让「生成安装包」直接编出
+          <b>已内置服务器地址</b>的 APK，就在这里上传一个编译模块 zip。
+          不传也能用，只是走通用模板、装完要在登录页填地址。
+        </div>
+        <div class="muted" style="font-size:12px;margin-bottom:7px" id="modStatus">检查中…</div>
+        <div class="row">
+          <input type="file" id="modFile" accept=".zip" style="max-width:240px">
+          <button class="btn" id="modUpload" style="margin-left:8px">上传并安装</button>
+          <button class="btn ghost" id="modRemove" style="margin-left:8px">卸载模块</button>
+        </div>
+        <div class="muted" style="font-size:12px;margin-top:8px" id="modHint"></div>
+      </div>
     </div>
   </section>
 
@@ -1074,6 +1090,71 @@ function cliDownload(mode){
 
 $("#cliBuild").addEventListener("click", () => cliDownload("auto"));
 $("#cliBuildRaw").addEventListener("click", () => cliDownload("universal"));
+
+/* ---------------- 安卓编译模块 ---------------- */
+
+function modSizeText(n){
+  if (!n) return "0 B";
+  if (n >= 1073741824) return (n / 1073741824).toFixed(1) + " GB";
+  if (n >= 1048576) return (n / 1048576).toFixed(1) + " MB";
+  return Math.round(n / 1024) + " KB";
+}
+
+function paintModule(mod){
+  mod = mod || {};
+  if (mod.installed) {
+    $("#modStatus").innerHTML = "✅ 已安装（" + (mod.fileCount || 0) + " 个文件，"
+      + modSizeText(mod.size) + "，装于 " + (mod.installedAt || "—") + "）"
+      + "　— 生成安装包时会现场编译";
+    $("#modRemove").disabled = false;
+  } else {
+    $("#modStatus").textContent = "未安装 — 生成安装包会用通用模板";
+    $("#modRemove").disabled = true;
+  }
+}
+
+$("#modUpload").addEventListener("click", () => {
+  const f = $("#modFile").files && $("#modFile").files[0];
+  if (!f) { toast("先选一个 .zip 模块包", true); return; }
+  if (!/\.zip$/i.test(f.name)) { toast("只支持 zip", true); return; }
+  if (!confirm("上传 " + f.name + "（" + modSizeText(f.size) + "）？\n"
+             + "解压后会占用同等磁盘，安装过程可能要一会儿。")) return;
+  $("#modHint").textContent = "上传中…（0%）";
+  $("#modUpload").disabled = true;
+
+  const xhr = new XMLHttpRequest();
+  xhr.open("POST", "/admin/api/builder/upload");
+  xhr.withCredentials = true;
+  xhr.upload.onprogress = e => {
+    if (e.lengthComputable) {
+      $("#modHint").textContent = "上传中… " + Math.round(e.loaded / e.total * 100) + "%";
+    }
+  };
+  xhr.onload = () => {
+    $("#modUpload").disabled = false;
+    let d = {};
+    try { d = JSON.parse(xhr.responseText || "{}"); } catch(e) {}
+    if (xhr.status === 200 && d.ok) {
+      $("#modHint").textContent = "安装完成，已启用编译能力。";
+      paintModule(d);
+      loadClientInfo();
+    } else {
+      $("#modHint").textContent = "失败：" + (d.message || d.code || ("HTTP " + xhr.status));
+    }
+  };
+  xhr.onerror = () => { $("#modUpload").disabled = false; $("#modHint").textContent = "上传失败（网络错误或连接中断）"; };
+  xhr.send(f);
+});
+
+$("#modRemove").addEventListener("click", async () => {
+  if (!confirm("卸载编译模块？之后生成安装包会退回通用模板。")) return;
+  try {
+    const d = await api("/admin/api/builder/remove", {});
+    paintModule(d);
+    $("#modHint").textContent = "已卸载。";
+    loadClientInfo();
+  } catch(e) { toast("卸载失败：" + e.message, true); }
+});
 
 /* ---------------- 意见反馈 ---------------- */
 const FB_STATUS = { new: "待处理", read: "已读", done: "已处理" };

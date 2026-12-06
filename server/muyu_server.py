@@ -36,6 +36,7 @@ import signal
 import socket
 import ssl
 import sys
+import tempfile
 import threading
 import time
 import traceback
@@ -45,7 +46,8 @@ from logging.handlers import RotatingFileHandler
 from socketserver import ThreadingMixIn
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import admin_web  # noqa: E402
+import admin_web
+import builder_local  # noqa: E402
 import ec  # noqa: E402
 import mcp_server  # noqa: E402
 import mobile_admin  # noqa: E402
@@ -513,6 +515,41 @@ class Handler(BaseHTTPRequestHandler):
             return False
         return True
 
+    def _stream_to_temp(self, cap: int, suffix: str = ".zip") -> str:
+        """大文件流式写临时文件，不占内存。返回临时路径。"""
+        if self.headers.get("Transfer-Encoding"):
+            raise ApiError(400, "BAD_REQUEST", "不支持分块传输，请带 Content-Length")
+        raw = self.headers.get("Content-Length")
+        if not raw or not raw.isdigit():
+            raise ApiError(411, "LENGTH_REQUIRED", "缺少 Content-Length")
+        length = int(raw)
+        if length <= 0:
+            raise ApiError(400, "BAD_REQUEST", "空的请求体")
+        if length > cap:
+            self.close_connection = True
+            raise ApiError(413, "PAYLOAD_TOO_LARGE",
+                           "文件太大（上限 %.1f GB）" % (cap / 1073741824))
+        fd, path = tempfile.mkstemp(prefix="muyu-up-", suffix=suffix)
+        remain = length
+        try:
+            with os.fdopen(fd, "wb") as fh:
+                while remain > 0:
+                    chunk = self.rfile.read(min(1024 * 1024, remain))
+                    if not chunk:
+                        break
+                    fh.write(chunk)
+                    remain -= len(chunk)
+            if remain > 0:
+                raise ApiError(400, "INCOMPLETE", "上传中断，收到 %d 字节"
+                               % (length - remain))
+            return path
+        except Exception:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+            raise
+
     def _read_body(self, limit: int | None = None) -> bytes:
         if self.headers.get("Transfer-Encoding"):
             raise ApiError(400, "BAD_REQUEST", "不支持分块传输")
@@ -700,6 +737,11 @@ class Handler(BaseHTTPRequestHandler):
                     and not path.startswith("/mapi/"):
                 raise ApiError(404, "NOT_FOUND", "接口不存在")
             self._preflight()
+            # 编译模块上传：几百 MB 到 GB 级，走流式写盘，不读进内存
+            if method == "POST" and path == "/admin/api/builder/upload":
+                tmp = self._stream_to_temp(builder_local.MAX_MODULE_BYTES)
+                admin_web.api_builder_upload(self, tmp)
+                return
             # 只有后台发布接口吃大包（APK 几 MB），其余仍旧 8KB 上限
             limit = None
             if path in ("/admin/api/publish", "/mapi/publish"):
@@ -1248,6 +1290,8 @@ ROUTES = {
     ("POST", "/admin/api/settings"): admin_web.api_settings,
     ("POST", "/admin/api/settings/test-sms"): admin_web.api_settings_test_sms,
     ("GET", "/admin/api/client/info"): admin_web.api_client_info,
+    ("GET", "/admin/api/builder/info"): admin_web.api_builder_info,
+    ("POST", "/admin/api/builder/remove"): admin_web.api_builder_remove,
     ("GET", "/admin/api/client/download"): admin_web.api_client_download,
     ("GET", "/admin/api/users"): admin_web.api_users,
     ("POST", "/admin/api/user/create"): admin_web.api_user_create,

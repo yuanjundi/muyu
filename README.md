@@ -77,18 +77,21 @@ cd android
 「设置」→「客户端安装包」，填服务器地址（默认取 `config.json` 的 `public_url`），
 需要的话再填一个局域网地址，然后点「生成安装包」。装完的人拿到的 zip 里就有 APK。
 
-生成方式有两种，**服务端自动探测，不用手动切**：
+生成方式有两种，**服务端自动探测，不用改配置**：
 
-| | 通用模式（默认） | 编译模式（需启用 builder） |
+| | 通用模式（默认） | 编译模式（需上传编译模块） |
 |---|---|---|
-| APK 来源 | 仓库自带模板 | 现场编译，地址写进包里 |
+| APK 来源 | 镜像自带的通用模板 | 现场编译，地址写进包里 |
 | 用户装完 | 要在登录页填一次地址 | 直接登录，什么都不用填 |
 | 生成耗时 | 秒出 | 首次 3–15 分钟，之后 1–3 分钟 |
-| 额外磁盘 | 0 | 约 2–3 GB |
-| 怎么开 | 什么都不用做 | `docker compose -f docker-compose.yml -f docker-compose.build.yml up -d` |
+| 额外磁盘 | 0 | 模块 zip 大小（约 600–900MB） |
+| 怎么开 | 什么都不用做 | 后台「设置」里上传模块 zip |
 
-后台会显示当前走的是哪条：「编译服务在线」= 点按钮就编译；「编译服务未启用」=
-自动用通用模板。也可以点「只要通用版」强制走模板，不受探测结果影响。
+后台会显示当前处于哪种：模块已安装 = 点按钮就编译；未安装 = 自动用通用模板。
+也可以点「只要通用版」强制走模板，不受探测结果影响。
+
+编译模块的**打包方式和说明**见 [builder/README.md](builder/README.md) ——
+在有 Android 开发环境的机器上跑 `builder/make_module.py` 生成 zip，再传到后台上。
 
 生成的 zip 里是：
 
@@ -98,8 +101,7 @@ muyu.apk            客户端（编译版地址已内置 / 通用版需手填）
 deploy.json         机器可读：server + mode（compiled / universal）
 ```
 
-手机端管理后台也能看到编译服务状态和当前服务器地址，方便直接复制发人。
-编译服务的启用方法、资源占用、常见问题见 **[builder/README.md](builder/README.md)**。
+手机端管理后台也能看到编译能力状态和当前服务器地址，方便直接复制发人。
 
 > 为什么默认不开编译：编译要 Android SDK + keystore，镜像从 100MB 涨到 2GB，
 > 而且每台机器第一次编译都得下一遍 Gradle 依赖。只是自己家用的话，
@@ -142,7 +144,7 @@ deploy.json         机器可读：server + mode（compiled / universal）
 
 ```
 android/          客户端（app = 木鱼，admin = 手机端管理后台）
-builder/          可选的客户端编译服务（JDK + Android SDK，按需启用）
+builder/          编译模块打包脚本（生成的 zip 在后台「设置」里上传）
 server/           服务端（Python 标准库，无第三方依赖）
   auth_pwd.py       密码 / 短信验证码登录
   auth_mode.py      登录方式配置（sms / activation）

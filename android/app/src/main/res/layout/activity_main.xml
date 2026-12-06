@@ -1,0 +1,286 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/ink">
+
+    <com.muyu.woodfish.ui.ZenBackgroundView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:paddingLeft="22dp"
+        android:paddingRight="22dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingTop="46dp">
+
+            <TextView
+                android:id="@+id/tvUser"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:letterSpacing="0.12"
+                android:text="@string/app_name"
+                android:textColor="@color/cream"
+                android:textSize="14sp" />
+
+            <View
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="end"
+                android:orientation="vertical">
+
+                <!-- 内部研发账号水印：叠在「已同步」上方，只有 mama 账号显示 -->
+                <TextView
+                    android:id="@+id/tvDevWatermark"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:alpha="0.75"
+                    android:letterSpacing="0.22"
+                    android:text="内部研发专用账号"
+                    android:textColor="#C9A45C"
+                    android:textSize="9sp"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/tvSync"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="1dp"
+                    android:letterSpacing="0.06"
+                    android:text=""
+                    android:textColor="@color/muted"
+                    android:textSize="11sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:paddingTop="14dp">
+
+            <!-- 数字按可用宽度自动缩放：窄屏不溢出，宽屏保持大气。
+                 数字独占整行（商店入口已挪到「累计功德」下面），5 位数也不会被盖住。 -->
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+
+                <TextView
+                    android:id="@+id/tvCount"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:autoSizeMaxTextSize="66sp"
+                    android:autoSizeMinTextSize="32sp"
+                    android:autoSizeStepGranularity="2sp"
+                    android:autoSizeTextType="uniform"
+                    android:fontFamily="serif"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:letterSpacing="0.05"
+                    android:text="0"
+                    android:textColor="@color/gold"
+                    android:textSize="66sp" />
+
+            </FrameLayout>
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:letterSpacing="0.42"
+                android:paddingLeft="4dp"
+                android:paddingTop="6dp"
+                android:text="@string/count_label"
+                android:textColor="@color/gold_dim"
+                android:textSize="11sp" />
+
+            <!-- 商店入口：以前叠在数字右边，位数一多就压住最后一位；
+                 挪到「累计功德」下面单独一行，数字可用整行宽度 -->
+            <LinearLayout
+                android:id="@+id/btnShop"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_chip"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingLeft="9dp"
+                android:paddingTop="5dp"
+                android:paddingRight="11dp"
+                android:paddingBottom="5dp">
+
+                <ImageView
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:contentDescription="商店"
+                    android:src="@drawable/ic_shop" />
+
+                <TextView
+                    android:id="@+id/tvCoinBadge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:text="◎0"
+                    android:textColor="#FFE1A0"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tvMeta"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:letterSpacing="0.16"
+                android:text=""
+                android:textColor="#6B5B47"
+                android:textSize="10sp" />
+        </LinearLayout>
+
+        <FrameLayout
+            android:id="@+id/fishArea"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <com.muyu.woodfish.ui.WoodfishView
+                android:id="@+id/woodfish"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+
+            <FrameLayout
+                android:id="@+id/blessingLayer"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clickable="false"
+                android:focusable="false" />
+
+            <TextView
+                android:id="@+id/tvCombo"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom|end"
+                android:layout_marginBottom="66dp"
+                android:layout_marginEnd="2dp"
+                android:alpha="0"
+                android:background="@drawable/bg_combo"
+                android:paddingLeft="12dp"
+                android:paddingTop="6dp"
+                android:paddingRight="12dp"
+                android:paddingBottom="6dp"
+                android:text="连击 x3"
+                android:textColor="@color/gold_bright"
+                android:textSize="12sp" />
+
+            <!-- 右下角设置：自检 / 检查更新的统一入口（木鱼点不到这里，不会误敲） -->
+            <ImageButton
+                android:id="@+id/btnSettings"
+                android:layout_width="46dp"
+                android:layout_height="46dp"
+                android:layout_gravity="bottom|end"
+                android:layout_marginBottom="10dp"
+                android:layout_marginEnd="2dp"
+                android:background="@drawable/bg_settings"
+                android:contentDescription="设置"
+                android:src="@drawable/ic_settings"
+                android:scaleType="centerInside" />
+        </FrameLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingTop="6dp"
+            android:paddingBottom="36dp">
+
+            <!-- 功能键横向可滚动：窄屏切不掉的键滑一下就能看到（两侧留渐隐提示） -->
+            <HorizontalScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fadingEdgeLength="20dp"
+                android:fillViewport="true"
+                android:requiresFadingEdge="horizontal"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/chipPk"
+                        style="@style/ChipText"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="5dp"
+                        android:text="PK 对战"
+                        android:textColor="@color/gold_bright" />
+
+                    <TextView
+                        android:id="@+id/chipJam"
+                        style="@style/ChipText"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="5dp"
+                        android:text="合奏"
+                        android:textColor="@color/gold_bright" />
+
+                    <TextView
+                        android:id="@+id/chipSound"
+                        style="@style/ChipText"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="5dp"
+                        android:text="音色" />
+
+                    <TextView
+                        android:id="@+id/chipBless"
+                        style="@style/ChipText"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="5dp"
+                        android:text="祝福" />
+
+                    <TextView
+                        android:id="@+id/chipStyle"
+                        style="@style/ChipText"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="5dp"
+                        android:text="字体" />
+
+                    <TextView
+                        android:id="@+id/chipAuto"
+                        style="@style/ChipText"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="5dp"
+                        android:text="自动" />
+
+                    <TextView
+                        android:id="@+id/chipReset"
+                        style="@style/ChipText"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="归零" />
+                </LinearLayout>
+            </HorizontalScrollView>
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">电子木鱼</string>
+    <string name="login_title">电子木鱼</string>
+    <string name="login_sub">账号由管理员创建 · 验证码一次性有效</string>
+    <string name="hint_user">账号</string>
+    <string name="hint_otp">6 位验证码</string>
+    <string name="hint_activation">私钥激活码（MUYU1.…）</string>
+    <string name="hint_server">服务器地址</string>
+    <string name="login_btn">登 录</string>
+    <string name="paste_btn">从剪贴板粘贴</string>
+    <string name="server_hint">服务器</string>
+    <string name="count_label">累计功德</string>
+    <string name="sound">音色</string>
+    <string name="bless">祝福</string>
+    <string name="style">字体</string>
+    <string name="reset">归零</string>
+    <string name="agreement_hint">登录或使用即表示同意《用户协议》</string>
+    <string name="agreement_title">用户协议</string>
+    <string name="agreement_scroll_hint">向下滑动阅读全文</string>
+    <string name="agreement_agree">同意并继续</string>
+    <string name="agreement_decline">不同意</string>
+    <string name="agreement_decline_hint">不同意将无法使用本应用</string>
+</resources>

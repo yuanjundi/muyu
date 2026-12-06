@@ -1,0 +1,1682 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>电子木鱼 · 后台管理</title>
+<style>
+:root{
+  --bg:#0d0b09; --panel:#16120e; --panel2:#1c1712; --line:#2b231b;
+  --text:#eae0d1; --muted:#93826c; --gold:#e3b661; --gold-dim:#a8843f;
+  --red:#e8756a; --green:#6fbf8b; --blue:#7aa7d8;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  background:radial-gradient(circle at 50% -10%,#241b12 0%,#0d0b09 55%) fixed,var(--bg);
+  color:var(--text);font:14px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+a{color:var(--gold);text-decoration:none}
+.hidden{display:none!important}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px}
+.muted{color:var(--muted)}
+.gold{color:var(--gold)}
+.right{text-align:right}
+
+/* ---------- 登录 ---------- */
+.login{min-height:100%;display:flex;align-items:center;justify-content:center;padding:24px}
+.login-box{
+  width:100%;max-width:360px;background:var(--panel);border:1px solid var(--line);
+  border-radius:18px;padding:34px 28px;box-shadow:0 24px 60px rgba(0,0,0,.5);
+}
+.login-box h1{font-size:20px;font-weight:600;letter-spacing:.12em;text-align:center;color:var(--gold)}
+.login-box .sub{text-align:center;color:var(--muted);font-size:12px;margin:8px 0 26px;letter-spacing:.18em}
+.login-box input{width:100%;padding:12px 14px;border-radius:10px;border:1px solid var(--line);
+  background:#0f0c09;color:var(--text);font-size:15px;outline:none}
+.login-box input:focus{border-color:var(--gold-dim)}
+.login-box button{width:100%;margin-top:16px;padding:12px;border:0;border-radius:10px;cursor:pointer;
+  background:linear-gradient(180deg,#e9c274,#c99a44);color:#241a08;font-weight:600;font-size:15px;letter-spacing:.1em}
+.login-box button:active{transform:translateY(1px)}
+.login-err{color:var(--red);font-size:13px;margin-top:12px;min-height:20px;text-align:center}
+
+/* ---------- 布局 ---------- */
+#app{max-width:1120px;margin:0 auto;padding:0 20px 60px}
+header{display:flex;align-items:center;gap:14px;padding:22px 0 14px;border-bottom:1px solid var(--line)}
+header .brand{font-size:17px;letter-spacing:.14em;color:var(--gold);font-weight:600;white-space:nowrap}
+header .spacer{flex:1}
+header .meta{color:var(--muted);font-size:12px;text-align:right;line-height:1.5}
+header .meta b{color:var(--text);font-weight:500}
+.linkbtn{background:none;border:1px solid var(--line);color:var(--muted);border-radius:8px;
+  padding:6px 12px;cursor:pointer;font-size:12px}
+.linkbtn:hover{color:var(--gold);border-color:var(--gold-dim)}
+nav{display:flex;gap:6px;margin:16px 0 22px;flex-wrap:wrap}
+nav button{
+  background:transparent;border:1px solid transparent;color:var(--muted);padding:8px 16px;
+  border-radius:10px;cursor:pointer;font-size:14px;letter-spacing:.06em
+}
+nav button.on{background:var(--panel);border-color:var(--line);color:var(--gold)}
+nav button:hover:not(.on){color:var(--text)}
+
+/* ---------- 卡片 ---------- */
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.card .k{color:var(--muted);font-size:12px;letter-spacing:.1em}
+.card .v{font-size:28px;font-weight:600;margin-top:6px;font-variant-numeric:tabular-nums}
+.card .s{color:var(--muted);font-size:12px;margin-top:2px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin-top:14px}
+.panel h2{font-size:14px;font-weight:500;color:var(--gold);letter-spacing:.1em;margin-bottom:14px}
+.grid2{display:grid;grid-template-columns:1.55fr 1fr;gap:14px}
+.grid2>.panel{margin-top:0}
+.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.row.between{justify-content:space-between}
+
+/* ---------- 图表 ---------- */
+.chart{width:100%;height:190px;display:block;overflow:visible}
+.chart text{fill:var(--muted);font-size:10px}
+.chart .bar{fill:url(#goldbar)}
+.chart .bar0{fill:#2a2219}
+.chart .bgline{stroke:#241d16;stroke-width:1}
+
+/* ---------- 版本分布 ---------- */
+.vrow{display:flex;align-items:center;gap:10px;margin-bottom:9px;font-size:13px}
+.vrow .name{width:92px;color:var(--text);flex:none}
+.vrow .track{flex:1;height:8px;background:#221b14;border-radius:6px;overflow:hidden}
+.vrow .fill{display:block;height:100%;background:linear-gradient(90deg,#8a6a2f,#e3b661);border-radius:6px}
+.vrow .num{width:44px;text-align:right;color:var(--muted);flex:none;font-variant-numeric:tabular-nums}
+
+/* ---------- 表格 ---------- */
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;color:var(--muted);font-weight:400;font-size:12px;letter-spacing:.08em;
+  padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:11px 10px;border-bottom:1px solid #201a14;vertical-align:middle}
+tr:last-child td{border-bottom:0}
+tbody tr:hover{background:#1a1510}
+.tablewrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.tablewrap th,.tablewrap td{white-space:nowrap}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:7px;background:#4a3d2e}
+.dot.on{background:var(--green);box-shadow:0 0 8px rgba(111,191,139,.7)}
+.tag{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;border:1px solid var(--line);color:var(--muted)}
+.tag.off{color:var(--red);border-color:#4a2a26}
+.ops{display:flex;gap:6px;flex-wrap:wrap}
+.ops button{background:#221b14;border:1px solid var(--line);color:var(--text);border-radius:7px;
+  padding:3px 9px;font-size:12px;cursor:pointer}
+.ops button:hover{border-color:var(--gold-dim);color:var(--gold)}
+.ops button.danger:hover{border-color:#6a3129;color:var(--red)}
+.num{font-variant-numeric:tabular-nums}
+
+/* ---------- 表单 ---------- */
+input[type=text],input[type=password],input[type=number],textarea,select{
+  background:#0f0c09;border:1px solid var(--line);border-radius:9px;color:var(--text);
+  padding:9px 12px;font-size:13px;outline:none;font-family:inherit}
+input:focus,textarea:focus{border-color:var(--gold-dim)}
+textarea{width:100%;resize:vertical;line-height:1.6}
+label.f{display:block;margin:12px 0 6px;color:var(--muted);font-size:12px;letter-spacing:.06em}
+.btn{background:linear-gradient(180deg,#e9c274,#c99a44);border:0;border-radius:9px;color:#241a08;
+  padding:9px 18px;font-size:13px;font-weight:600;cursor:pointer;letter-spacing:.06em}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.ghost{background:#221b14;border:1px solid var(--line);color:var(--text);font-weight:400}
+.btn.ghost:hover{border-color:var(--gold-dim);color:var(--gold)}
+
+/* ---------- 液态玻璃（基础光影） ----------
+   半透明渐变 + 内侧高光/暗边 + 背景模糊。开关在页头，存 localStorage。
+   背景模糊用 backdrop-filter，Chromium 系浏览器都支持；不支持的会退化成半透明纯色。 */
+body.glass .btn{
+  background:linear-gradient(180deg,rgba(243,206,134,.34),rgba(216,166,79,.14));
+  border:1px solid rgba(255,235,192,.42);
+  color:#FFF2D6;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.35),
+             inset 0 -8px 16px rgba(0,0,0,.22),
+             0 4px 14px rgba(0,0,0,.28);
+  backdrop-filter:blur(8px) saturate(1.15);
+  -webkit-backdrop-filter:blur(8px) saturate(1.15);
+  transition:filter .15s, transform .08s;
+}
+body.glass .btn:hover{filter:brightness(1.10)}
+body.glass .btn:active{transform:translateY(1px)}
+body.glass .btn.ghost{
+  background:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,.05));
+  border:1px solid rgba(255,255,255,.28);color:#EDE4D4;
+}
+body.glass .linkbtn,
+body.glass nav button{
+  background:linear-gradient(180deg,rgba(255,255,255,.12),rgba(255,255,255,.04));
+  border:1px solid rgba(255,255,255,.20);border-radius:10px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.25);
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+  color:#EDE4D4;
+}
+body.glass nav button.on{
+  background:linear-gradient(180deg,rgba(243,206,134,.36),rgba(216,166,79,.16));
+  border-color:rgba(255,235,192,.46);color:#FFF2D6;
+}
+.progress{height:6px;background:#221b14;border-radius:4px;overflow:hidden;margin-top:10px}
+.progress>i{display:block;height:100%;width:0;background:linear-gradient(90deg,#8a6a2f,#e3b661);transition:width .2s}
+
+/* ---------- 弹窗 ---------- */
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.68);display:flex;align-items:center;
+  justify-content:center;padding:20px;z-index:50;backdrop-filter:blur(3px)}
+.modal-box{background:var(--panel2);border:1px solid var(--line);border-radius:16px;width:100%;
+  max-width:640px;max-height:88vh;display:flex;flex-direction:column;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+.modal-head{display:flex;align-items:center;padding:16px 20px;border-bottom:1px solid var(--line)}
+.modal-head h3{font-size:15px;font-weight:500;color:var(--gold);letter-spacing:.08em;flex:1}
+.modal-head button{background:none;border:0;color:var(--muted);font-size:22px;cursor:pointer;line-height:1}
+.modal-body{padding:18px 20px;overflow:auto}
+.modal-foot{padding:14px 20px;border-top:1px solid var(--line);display:flex;gap:10px;justify-content:flex-end}
+
+/* ---------- toast ---------- */
+#toast{position:fixed;left:50%;bottom:36px;transform:translateX(-50%) translateY(20px);
+  background:#26201a;border:1px solid var(--line);color:var(--text);padding:10px 20px;border-radius:10px;
+  font-size:13px;opacity:0;pointer-events:none;transition:.22s;z-index:80;max-width:88vw}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+#toast.err{border-color:#5a2a24;color:#f0a49c}
+
+@media(max-width:860px){
+  .cards{grid-template-columns:repeat(2,1fr)}
+  .grid2{grid-template-columns:1fr}
+  header .meta{display:none}
+  #app{padding:0 12px 50px}
+  .hide-sm{display:none}
+}
+</style>
+</head>
+<body>
+
+<!-- ================= 登录 ================= -->
+<div id="login" class="login hidden">
+  <form class="login-box" id="loginForm">
+    <h1>电子木鱼</h1>
+    <div class="sub">后 台 管 理</div>
+    <input id="loginUser" type="text" placeholder="账号" autocomplete="username" autocapitalize="none" spellcheck="false">
+    <input id="loginPwd" type="password" placeholder="密码" autocomplete="current-password" style="margin-top:10px">
+    <button type="submit">进 入</button>
+    <div class="login-err" id="loginErr"></div>
+  </form>
+</div>
+
+<!-- ================= 主体 ================= -->
+<div id="app" class="hidden">
+  <header>
+    <div class="brand">电子木鱼 · 后台</div>
+    <div class="spacer"></div>
+    <div class="meta">
+      <div>服务器时间 <b id="srvTime">—</b></div>
+      <div>服务 <b id="srvVer">—</b> · 已运行 <b id="srvUp">—</b></div>
+    </div>
+    <button class="linkbtn" id="btnGlass">液态玻璃：开</button>
+    <button class="linkbtn" id="btnPwd">账号密码</button>
+    <button class="linkbtn" id="btnLogout">退出</button>
+  </header>
+
+  <nav>
+    <button data-tab="overview" class="on">概览</button>
+    <button data-tab="users">用户</button>
+    <button data-tab="release">发布与推送</button>
+    <button data-tab="pk">PK 房间</button>
+    <button data-tab="jam">合奏房间</button>
+    <button data-tab="feedback">反馈</button>
+    <button data-tab="audit">审计</button>
+    <button data-tab="settings">设置</button>
+  </nav>
+
+  <!-- 部署设置：登录方式 + 短信 AK（开源部署用） -->
+  <section id="tab-settings" class="hidden">
+    <div class="panel">
+      <h2>登录方式</h2>
+      <div class="muted" style="font-size:12px;margin-bottom:12px">
+        改完立即生效，客户端下次打开登录页就会跟着切换。
+        <br>· <b>激活码登录</b>：账号 + 激活码，不能自助注册，账号只能在下面「用户」页建。
+        <br>· <b>手机验证码登录</b>：手机号 + 短信验证码，可自助注册。需要先填好短信 AK 并通过测试。
+      </div>
+      <div class="row">
+        <button class="btn ghost" id="modeActivation">激活码登录</button>
+        <button class="btn ghost" id="modeSms">手机验证码登录</button>
+      </div>
+      <div class="muted" style="font-size:12px;margin-top:10px" id="modeHint">加载中…</div>
+    </div>
+
+    <div class="panel">
+      <h2>阿里云短信（号码认证服务 PNVS）</h2>
+      <div class="muted" style="font-size:12px;margin-bottom:10px">
+        验证码由阿里云生成与校验，服务端不存码。Secret 只写不读，留空表示不修改。
+      </div>
+      <label class="f">AccessKeyId</label>
+      <input type="text" id="smsAk" style="width:100%" autocomplete="off" placeholder="LTAI...">
+      <label class="f">AccessKeySecret</label>
+      <input type="password" id="smsSecret" style="width:100%" autocomplete="new-password">
+      <div class="muted" style="font-size:12px;margin:6px 0 12px" id="smsSecretHint">未设置</div>
+      <label class="f">短信签名</label>
+      <input type="text" id="smsSign" style="width:100%" placeholder="控制台审核通过的签名">
+      <div class="row" style="margin-top:12px">
+        <div style="flex:1">
+          <label class="f">模板编号</label>
+          <input type="text" id="smsTpl" style="width:100%" placeholder="100001">
+        </div>
+        <div style="flex:1">
+          <label class="f">SdkAppId</label>
+          <input type="text" id="smsApp" style="width:100%" placeholder="号码认证服务应用 ID">
+        </div>
+      </div>
+      <div class="row" style="margin-top:16px;align-items:flex-end">
+        <div style="flex:1">
+          <label class="f">测试手机号</label>
+          <input type="text" id="smsPhone" style="width:100%" placeholder="填一个能收短信的号码">
+        </div>
+        <button class="btn ghost" id="smsTest">发送测试短信</button>
+        <button class="btn" id="smsSave">保存设置</button>
+      </div>
+      <div class="muted" style="font-size:12px;margin-top:10px" id="smsHint"></div>
+    </div>
+  </section>
+
+  <!-- 意见反馈 -->
+  <section id="tab-feedback" class="hidden">
+    <div class="panel">
+      <h2>意见反馈</h2>
+      <div class="muted" style="font-size:12px;margin-bottom:12px">
+        用户提交的问题描述与截图/视频。附件由服务端校验文件头后保存，只读展示，不会被执行。
+      </div>
+      <div class="row" style="margin-bottom:12px">
+        <button class="btn ghost" id="fbRefresh">刷新</button>
+        <span class="muted" style="font-size:12px" id="fbHint"></span>
+      </div>
+      <table><thead><tr><th>#</th><th>用户</th><th>时间</th><th>内容摘要</th><th>附件</th><th>状态</th></tr></thead>
+        <tbody id="fbRows"><tr><td colspan="6" class="muted">加载中…</td></tr></tbody></table>
+    </div>
+  </section>
+
+  <!-- 概览 -->
+  <section id="tab-overview">
+    <div class="cards">
+      <div class="card"><div class="k">在 线</div><div class="v gold" id="cOnline">—</div><div class="s" id="cOnlineSub">5 分钟内活跃</div></div>
+      <div class="card"><div class="k">今 日 敲 击</div><div class="v" id="cToday">—</div><div class="s" id="cTodaySub">—</div></div>
+      <div class="card"><div class="k">当 前 计 数</div><div class="v" id="cTotal">—</div><div class="s" id="cTotalSub">—</div></div>
+      <div class="card"><div class="k">账 号</div><div class="v" id="cUsers">—</div><div class="s" id="cUsersSub">—</div></div>
+    </div>
+
+    <div class="grid2" style="margin-top:14px">
+      <div class="panel">
+        <h2>近 14 天敲击</h2>
+        <div id="chartWrap"></div>
+      </div>
+      <div class="panel">
+        <h2>客户端版本</h2>
+        <div id="versions"><span class="muted">—</span></div>
+        <div class="muted" style="margin-top:10px;font-size:12px" id="verHint"></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>今日活跃榜</h2>
+      <table>
+        <thead><tr><th>账号</th><th class="right">今日</th><th class="right hide-sm">累计</th><th class="right">状态</th></tr></thead>
+        <tbody id="topBody"><tr><td colspan="4" class="muted">—</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 用户 -->
+  <section id="tab-users" class="hidden">
+    <div class="row between" style="margin-bottom:14px">
+      <div class="row">
+        <input type="text" id="userFilter" placeholder="搜索账号…" style="width:200px">
+        <button class="linkbtn" id="btnReloadUsers">刷新</button>
+      </div>
+      <button class="btn" id="btnNewUser">＋ 新建账号</button>
+    </div>
+    <div class="panel" style="margin-top:0;padding:6px 8px">
+      <div class="tablewrap">
+      <table>
+        <thead>
+          <tr>
+            <th>账号</th><th>状态</th><th class="right">累计</th><th class="right">今日</th>
+            <th>最近活跃</th><th>版本</th>
+            <th class="right hide-sm">设备</th><th class="right">操作</th>
+          </tr>
+        </thead>
+        <tbody id="userBody"><tr><td colspan="8" class="muted">加载中…</td></tr></tbody>
+      </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 发布与推送 -->
+  <section id="tab-release" class="hidden">
+    <div class="panel" style="margin-top:0">
+      <h2>当前版本</h2>
+      <div id="releaseInfo"><span class="muted">还没有发布过安装包</span></div>
+    </div>
+
+    <div class="panel" style="margin-top:14px">
+      <h2>安装包安全检测 <span class="muted" id="secTime" style="font-size:12px"></span></h2>
+      <div id="secReport"><span class="muted">还没有检测报告，上传安装包后自动生成。</span></div>
+    </div>
+
+    <div class="grid2" style="margin-top:14px">
+      <div class="panel">
+        <h2>上传新版本</h2>
+        <label class="f">安装包（.apk）</label>
+        <input type="file" id="apkFile" accept=".apk,application/vnd.android.package-archive"
+               style="width:100%;color:var(--muted);font-size:12px">
+        <div class="row" style="margin-top:2px">
+          <div style="flex:1;min-width:120px">
+            <label class="f">versionCode</label>
+            <input type="number" id="apkCode" placeholder="12" style="width:100%">
+          </div>
+          <div style="flex:1;min-width:120px">
+            <label class="f">版本名</label>
+            <input type="text" id="apkName" placeholder="1.8.0" style="width:100%">
+          </div>
+        </div>
+        <label class="f">更新说明（客户端会显示）</label>
+        <textarea id="apkNotes" rows="3" placeholder="修了什么、加了什么"></textarea>
+        <div class="progress hidden" id="upWrap"><i id="upBar"></i></div>
+        <div class="row" style="margin-top:14px">
+          <button class="btn" id="btnPublish">上传并发布</button>
+          <span class="muted" id="upHint" style="font-size:12px"></span>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>推送给客户端</h2>
+        <div id="pushState" class="muted" style="font-size:12px;margin-bottom:10px">当前没有进行中的推送</div>
+        <label class="f">推送文案（可不填）</label>
+        <textarea id="pushMsg" rows="3" placeholder="例：新增后台管理，修了弱网下计数偶尔回退的问题"></textarea>
+        <label class="row" style="margin-top:12px;color:var(--muted);font-size:12px;cursor:pointer">
+          <input type="checkbox" id="pushForce" style="width:auto">
+          <span>强制更新（客户端不提供「以后再说」）</span>
+        </label>
+        <div class="row" style="margin-top:16px">
+          <button class="btn" id="btnPush">推送更新</button>
+          <button class="btn ghost" id="btnPushAgain">再推一次</button>
+          <button class="btn ghost" id="btnPushClear">撤回推送</button>
+        </div>
+        <div id="pushHistory" style="margin-top:16px"></div>
+        <div class="muted" style="margin-top:12px;font-size:12px;line-height:1.7">
+          客户端在前台每 5 分钟拉一次版本信息，收到推送会立刻弹窗；
+          后台里已登录的旧版本（1.7.1 及更早）没有这个能力，需要先手动装一次 1.8.x。
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PK 房间 -->
+  <section id="tab-pk" class="hidden">
+    <div class="cards">
+      <div class="card"><div class="k">等 待 中</div><div class="v" id="pkWaiting" style="color:var(--blue)">—</div><div class="s">还没人加入的房间</div></div>
+      <div class="card"><div class="k">对 战 中</div><div class="v gold" id="pkActive">—</div><div class="s">正在 60 秒比拼</div></div>
+      <div class="card"><div class="k">今 日 新 建</div><div class="v" id="pkToday">—</div><div class="s">本地 0 点起</div></div>
+      <div class="card"><div class="k">累 计 房 间</div><div class="v" id="pkTotal">—</div><div class="s" id="pkTotalSub">—</div></div>
+    </div>
+
+    <div class="row between" style="margin-top:14px">
+      <div class="row">
+        <select id="pkFilter" style="min-width:130px">
+          <option value="all">全部状态</option>
+          <option value="waiting">等待中</option>
+          <option value="ready">待准备</option>
+          <option value="active">对战中</option>
+          <option value="finished">已结束</option>
+          <option value="cancelled">已解散</option>
+        </select>
+        <button class="linkbtn" id="btnReloadPk">刷新</button>
+        <span class="muted" style="font-size:12px">停留本页时每 5 秒自动刷新</span>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-top:10px;padding:6px 8px">
+      <div class="tablewrap">
+      <table>
+        <thead>
+          <tr>
+            <th>房间</th><th>邀请码</th><th>状态</th>
+            <th>房主</th><th>挑战者</th><th class="right">比分</th>
+            <th>创建时间</th><th class="right hide-sm">操作</th>
+          </tr>
+        </thead>
+        <tbody id="pkBody"><tr><td colspan="8" class="muted">加载中…</td></tr></tbody>
+      </table>
+      </div>
+    </div>
+  </section>
+
+
+  <!-- 合奏房间 -->
+  <section id="tab-jam" class="hidden">
+    <div class="cards">
+      <div class="card"><div class="k">房 间 数</div><div class="v" id="jamRoomCount">—</div><div class="s">当前未解散的合奏房</div></div>
+      <div class="card"><div class="k">演 奏 中</div><div class="v gold" id="jamPlaying">—</div><div class="s">正在同步演奏</div></div>
+      <div class="card"><div class="k">待 命</div><div class="v" id="jamIdle" style="color:var(--blue)">—</div><div class="s">已建房但还没开奏</div></div>
+      <div class="card"><div class="k">在 房 人 数</div><div class="v" id="jamMembers">—</div><div class="s">所有房间成员之和</div></div>
+    </div>
+
+    <div class="row between" style="margin-top:14px">
+      <div class="row">
+        <button class="linkbtn" id="btnReloadJam">刷新</button>
+        <span class="muted" style="font-size:12px">停留本页时每 5 秒自动刷新</span>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-top:10px;padding:6px 8px">
+      <div class="tablewrap">
+      <table>
+        <thead>
+          <tr>
+            <th>房间</th><th>房间码</th><th>状态</th><th>房主</th>
+            <th>成员</th><th>当前曲目</th><th>创建时间</th><th class="right hide-sm">操作</th>
+          </tr>
+        </thead>
+        <tbody id="jamBody"><tr><td colspan="8" class="muted">加载中…</td></tr></tbody>
+      </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 审计 -->
+  <section id="tab-audit" class="hidden">
+    <div class="row between" style="margin-bottom:12px">
+      <span class="muted" style="font-size:12px">最近 100 条事件（登录、验证码、归零、发布、推送…）</span>
+      <button class="linkbtn" id="btnReloadAudit">刷新</button>
+    </div>
+    <div class="panel" style="margin-top:0;padding:6px 8px">
+      <table>
+        <thead><tr><th>时间</th><th>事件</th><th>账号</th><th class="hide-sm">IP</th><th class="hide-sm">详情</th></tr></thead>
+        <tbody id="auditBody"><tr><td colspan="5" class="muted">加载中…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<!-- ================= 通用弹窗 ================= -->
+<div id="modal" class="modal hidden">
+  <div class="modal-box">
+    <div class="modal-head"><h3 id="modalTitle">—</h3><button id="modalClose">×</button></div>
+    <div class="modal-body" id="modalBody"></div>
+    <div class="modal-foot" id="modalFoot"></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+(function(){
+"use strict";
+
+const $ = s => document.querySelector(s);
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pad = n => n < 10 ? "0" + n : "" + n;
+const fmtTime = ts => { if (!ts) return "—"; const d = new Date(ts * 1000);
+  return d.getFullYear() + "-" + pad(d.getMonth()+1) + "-" + pad(d.getDate()) + " " + pad(d.getHours()) + ":" + pad(d.getMinutes()); };
+const fmtAgo = ts => { if (!ts) return "—"; const s = Math.max(0, Math.floor(Date.now()/1000) - ts);
+  if (s < 60) return s + " 秒前"; if (s < 3600) return Math.floor(s/60) + " 分钟前";
+  if (s < 86400) return Math.floor(s/3600) + " 小时前"; if (s < 86400*30) return Math.floor(s/86400) + " 天前"; return fmtTime(ts); };
+const fmtNum = n => (n == null ? "—" : Number(n).toLocaleString("zh-CN"));
+const fmtSize = n => n > 1048576 ? (n/1048576).toFixed(1) + " MB" : Math.round(n/1024) + " KB";
+const fmtDur = s => { s = Math.max(0, s|0); const d = Math.floor(s/86400), h = Math.floor(s%86400/3600), m = Math.floor(s%3600/60);
+  return d ? d + " 天 " + h + " 小时" : (h ? h + " 小时 " + m + " 分" : m + " 分钟"); };
+
+// 页面可能出现在三个位置：
+//   https://host:28443/admin          -> API = /admin/api
+//   https://host:5667/app/muyu-admin/ -> API = /app/muyu-admin/api（飞牛网关再剥前缀）
+//   明文反代根 /                       -> API = /api
+const PAGE_BASE = location.pathname.replace(/\/+$/, "");
+const API = PAGE_BASE + "/api";
+
+let toastTimer = null;
+function toast(msg, isErr){
+  const t = $("#toast");
+  t.textContent = msg;
+  t.className = "show" + (isErr ? " err" : "");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.className = ""; }, 2600);
+}
+
+async function api(path, opts){
+  opts = opts || {};
+  if (path.indexOf("/admin/api/") === 0) path = API + path.slice("/admin/api".length);
+  const init = { method: opts.method || "GET", credentials: "same-origin", headers: {} };
+  if (opts.method === "POST") init.headers["X-Muyu-Admin"] = "1";
+  if (opts.json !== undefined) { init.headers["Content-Type"] = "application/json"; init.body = JSON.stringify(opts.json); }
+  if (opts.body !== undefined) { init.headers["Content-Type"] = "application/octet-stream"; init.body = opts.body; }
+  const res = await fetch(path, init);
+  if (res.status === 401) { showLogin(); throw new Error("请先登录"); }
+  let data = null;
+  try { data = await res.json(); } catch(e) { throw new Error("服务器返回异常（HTTP " + res.status + "）"); }
+  if (!data.ok) throw new Error(data.message || ("请求失败（" + res.status + "）"));
+  return data;
+}
+
+/* ---------------- 登录 ---------------- */
+function showLogin(){ $("#app").classList.add("hidden"); $("#login").classList.remove("hidden");
+  setTimeout(() => $("#loginUser").focus(), 60); }
+function showApp(){ $("#login").classList.add("hidden"); $("#app").classList.remove("hidden"); }
+
+$("#loginForm").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const user = $("#loginUser").value.trim();
+  const pwd = $("#loginPwd").value;
+  $("#loginErr").textContent = "";
+  if (!user || !pwd) { $("#loginErr").textContent = "请输入账号和密码"; return; }
+  try {
+    await api("/admin/api/login", { method: "POST", json: { username: user, password: pwd } });
+    $("#loginPwd").value = "";
+    showApp();
+    refreshAll();
+  } catch (e) { $("#loginErr").textContent = e.message; }
+});
+
+$("#btnLogout").addEventListener("click", async () => {
+  try { await api("/admin/api/logout", { method: "POST" }); } catch(e) {}
+  location.reload();
+});
+
+/* ---------------- 标签页 ---------------- */
+let currentTab = "overview";
+document.querySelectorAll("nav button").forEach(btn => {
+  btn.addEventListener("click", () => {
+    currentTab = btn.dataset.tab;
+    document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b === btn));
+    ["overview","users","release","pk","jam","feedback","audit","settings"].forEach(t => $("#tab-" + t).classList.toggle("hidden", t !== currentTab));
+    if (currentTab === "users") loadUsers();
+    if (currentTab === "release") loadRelease();
+    if (currentTab === "pk") loadPkRooms();
+    if (currentTab === "jam") loadJamRooms();
+    if (currentTab === "feedback") loadFeedback();
+    if (currentTab === "audit") loadAudit();
+    if (currentTab === "settings") loadSettings();
+  });
+});
+
+/* ---------------- 概览 ---------------- */
+function barChart(series){
+  const W = 640, H = 190, padL = 38, padB = 24, padT = 12;
+  const n = series.length, max = Math.max(1, ...series.map(s => s.taps));
+  const bw = (W - padL - 8) / n;
+  let svg = '<svg class="chart" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">';
+  svg += '<defs><linearGradient id="goldbar" x1="0" y1="0" x2="0" y2="1">' +
+         '<stop offset="0" stop-color="#eec87e"/><stop offset="1" stop-color="#8a6a2f"/></linearGradient></defs>';
+  for (let i = 0; i <= 3; i++){
+    const y = padT + (H - padT - padB) * i / 3;
+    svg += '<line class="bgline" x1="' + padL + '" y1="' + y.toFixed(1) + '" x2="' + (W-4) + '" y2="' + y.toFixed(1) + '"/>';
+    svg += '<text x="' + (padL - 6) + '" y="' + (y + 3).toFixed(1) + '" text-anchor="end">' +
+           fmtNum(Math.round(max * (3 - i) / 3)) + '</text>';
+  }
+  series.forEach((s, i) => {
+    const h = (H - padT - padB) * (s.taps / max);
+    const x = padL + i * bw + bw * 0.18;
+    const y = H - padB - h;
+    svg += '<rect class="' + (s.taps ? 'bar' : 'bar0') + '" x="' + x.toFixed(1) + '" y="' + Math.min(y, H - padB - 1).toFixed(1) +
+           '" width="' + (bw * 0.64).toFixed(1) + '" height="' + Math.max(h, 1).toFixed(1) + '" rx="2"><title>' +
+           esc(s.date) + "：" + fmtNum(s.taps) + '</title></rect>';
+    if (i % 2 === 0 || i === n - 1) {
+      svg += '<text x="' + (padL + i * bw + bw/2).toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle">' +
+             esc(s.date.slice(5)) + '</text>';
+    }
+  });
+  svg += '</svg>';
+  return svg;
+}
+
+async function loadSummary(){
+  const d = await api("/admin/api/summary");
+  $("#srvTime").textContent = fmtTime(d.serverTime);
+  $("#srvVer").textContent = "v" + (d.version || "?");
+  $("#srvUp").textContent = fmtDur(d.uptime);
+
+  $("#cOnline").textContent = fmtNum(d.users.online5);
+  $("#cOnlineSub").textContent = "设备 " + d.users.onlineDevices + " 台 · 30 分钟 " + d.users.online30 + " 人";
+  $("#cToday").textContent = fmtNum(d.taps.today);
+  $("#cTodaySub").textContent = "近 7 天 " + fmtNum(d.taps.week);
+  $("#cTotal").textContent = fmtNum(d.taps.total);
+  $("#cTotalSub").textContent = "所有账号计数之和";
+  $("#cUsers").textContent = fmtNum(d.users.total);
+  $("#cUsersSub").textContent = "启用中 " + d.users.active;
+
+  $("#chartWrap").innerHTML = barChart(d.taps.series);
+
+  const maxV = Math.max(1, ...d.versions.map(v => v.c));
+  $("#versions").innerHTML = d.versions.length ? d.versions.map(v =>
+    '<div class="vrow"><span class="name">' + esc(v.app_version || ("code " + v.version_code)) + '</span>' +
+    '<span class="track"><i class="fill" style="width:' + Math.max(3, Math.round(v.c / maxV * 100)) + '%"></i></span>' +
+    '<span class="num">' + v.c + '</span></div>').join("")
+    : '<span class="muted">还没有客户端上报过版本</span>';
+  const latest = d.release ? d.release.versionCode : 0;
+  const onLatest = d.versions.filter(v => v.version_code >= latest).reduce((a, v) => a + v.c, 0);
+  const totalDev = d.versions.reduce((a, v) => a + v.c, 0);
+  $("#verHint").textContent = latest
+    ? "最新 v" + d.release.versionName + "（code " + latest + "）· 已升级 " + onLatest + "/" + totalDev + " 台（近 7 天在线设备）"
+    : "还没有发布过安装包";
+
+  const tb = $("#topBody");
+  tb.innerHTML = "";
+  if (!d.top.length) tb.innerHTML = '<tr><td colspan="4" class="muted">今天还没有人敲</td></tr>';
+  d.top.forEach(u => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = '<td>' + (u.online ? '<span class="dot on"></span>' : '<span class="dot"></span>') + esc(u.username) + '</td>' +
+      '<td class="right num">' + fmtNum(u.today) + '</td>' +
+      '<td class="right num hide-sm">' + fmtNum(u.count) + '</td>' +
+      '<td class="right">' + (u.online ? '<span class="tag">在线</span>' : '<span class="tag">离线</span>') + '</td>';
+    tb.appendChild(tr);
+  });
+  return d;
+}
+
+/* ---------------- 用户 ---------------- */
+let usersCache = [];
+async function loadUsers(){
+  const d = await api("/admin/api/users");
+  usersCache = d.users;
+  renderUsers();
+}
+function renderUsers(){
+  const q = ($("#userFilter").value || "").trim().toLowerCase();
+  const list = usersCache.filter(u => !q || u.username.toLowerCase().includes(q));
+  const tb = $("#userBody");
+  tb.innerHTML = "";
+  if (!list.length){ tb.innerHTML = '<tr><td colspan="8" class="muted">没有匹配的账号</td></tr>'; return; }
+  list.forEach(u => {
+    const tr = document.createElement("tr");
+    tr.innerHTML =
+      '<td>' + (u.online ? '<span class="dot on"></span>' : '<span class="dot"></span>') +
+        '<b>' + esc(u.username) + '</b>' +
+        (u.internal ? ' <span class="tag" style="border-color:#E3B661;color:#E3B661">内部</span>' : '') +
+        (u.note ? '<div class="muted" style="font-size:11px">' + esc(u.note) + '</div>' : '') + '</td>' +
+      '<td>' + (u.status === "active" ? '<span class="tag">正常</span>' : '<span class="tag off">停用</span>') + '</td>' +
+      '<td class="right num">' + fmtNum(u.count) +
+        '<div class="muted" style="font-size:11px">◎' + fmtNum(u.coins || 0) + '</div></td>' +
+      '<td class="right num">' + (u.today ? fmtNum(u.today) : '<span class="muted">0</span>') + '</td>' +
+      '<td title="' + esc(fmtTime(u.lastSeen)) + '">' + (u.online ? '<span class="gold">在线</span>' : fmtAgo(u.lastSeen)) + '</td>' +
+      '<td>' + (u.version ? esc(u.version) : '<span class="muted">—</span>') + '</td>' +
+      '<td class="right num hide-sm">' + (u.devices || 0) + '</td>' +
+      '<td class="right"><div class="ops" style="justify-content:flex-end">' +
+        '<button data-act="otp" data-u="' + esc(u.username) + '">验证码</button>' +
+        '<button data-act="adjust" data-u="' + esc(u.username) + '">功德</button>' +
+        '<button data-act="coins" data-u="' + esc(u.username) + '">金币</button>' +
+        '<button data-act="detail" data-u="' + esc(u.username) + '">详情</button>' +
+        (u.status === "active"
+          ? '<button class="danger" data-act="disable" data-u="' + esc(u.username) + '">停用</button>'
+          : '<button data-act="enable" data-u="' + esc(u.username) + '">启用</button>') +
+        '<button data-act="internal" data-u="' + esc(u.username) + '" data-v="' + (u.internal ? "0" : "1") + '">' +
+          (u.internal ? "取消内部" : "设为内部") + '</button>' +
+        '<button class="danger" data-act="delete" data-u="' + esc(u.username) + '">删除</button>' +
+      '</div></td>';
+    tb.appendChild(tr);
+  });
+  tb.querySelectorAll("button[data-act]").forEach(b => b.addEventListener("click", () =>
+    onUserAction(b.dataset.act, b.dataset.u, b.dataset.v)));
+}
+
+$("#userFilter").addEventListener("input", renderUsers);
+$("#btnReloadUsers").addEventListener("click", () => loadUsers().catch(e => toast(e.message, true)));
+
+async function onUserAction(act, name, value){
+  try {
+    if (act === "adjust"){
+      const u = usersCache.find(x => x.username === name) || {};
+      const merit = Number(u.count || 0), coins = Number(u.coins || 0);
+      const hint = () => {
+        const d = Number($("#adjDelta").value || 0) || 0;
+        const meritNew = Math.max(0, merit + d);
+        const coinNew = Math.max(0, coins + Math.trunc(d / 100));
+        $("#adjHint").innerHTML = "调整后：<b class='gold'>" + fmtNum(meritNew) + "</b> 功德 · <b class='gold'>◎" +
+          fmtNum(coinNew) + "</b> 金币（功德 " + (meritNew - merit >= 0 ? "+" : "") + fmtNum(meritNew - merit) +
+          " · 金币 " + (coinNew - coins >= 0 ? "+" : "") + fmtNum(coinNew - coins) + "）";
+      };
+      modal("调整功德 · " + name,
+        '<div class="muted" style="line-height:1.8">当前 <b class="gold">' + fmtNum(merit) +
+        '</b> 功德 · <b class="gold">◎' + fmtNum(coins) + '</b> 金币。<br>' +
+        '正数增加、负数减少；金币按 <b>100 功德 = 1 金币</b> 同向等额变动，' +
+        '等于替他多敲 / 少敲了这些下。减少时金币不会被扣成负数。</div>' +
+        '<label class="f">调整数量（功德，正负均可）</label>' +
+        '<input type="number" id="adjDelta" style="width:100%" value="1000" step="100">' +
+        '<div class="ops" style="margin-top:10px">' +
+          '<button data-adj="100">+100</button>' +
+          '<button data-adj="1000">+1000</button>' +
+          '<button data-adj="10000">+10000</button>' +
+          '<button data-adj="-1000">-1000</button>' +
+        '</div>' +
+        '<div class="muted" id="adjHint" style="margin-top:10px;font-size:13px;line-height:1.7"></div>',
+        [{ text: "取消", cls: "ghost", fn: closeModal },
+         { text: "确认调整", cls: "", fn: async () => {
+            try {
+              const d = Number($("#adjDelta").value || 0);
+              if (!d) { toast("调整数量不能为 0", true); return; }
+              const r = await api("/admin/api/user/adjust", { method: "POST",
+                json: { username: name, delta: d } });
+              closeModal();
+              toast(name + "：功德 " + (r.meritDelta >= 0 ? "+" : "") + fmtNum(r.meritDelta) +
+                    " → " + fmtNum(r.merit) + " · 金币 " + (r.coinDelta >= 0 ? "+" : "") +
+                    fmtNum(r.coinDelta) + " → " + fmtNum(r.coins));
+              loadUsers();
+            } catch(e) { toast(e.message, true); }
+         } }]);
+      $("#adjDelta").addEventListener("input", hint);
+      document.querySelectorAll("#modalBody button[data-adj]").forEach(b =>
+        b.addEventListener("click", () => { $("#adjDelta").value = b.dataset.adj; hint(); }));
+      hint();
+      return;
+    }
+    if (act === "coins"){
+      const u = usersCache.find(x => x.username === name) || {};
+      const merit = Number(u.count || 0), coins = Number(u.coins || 0);
+      const hint = () => {
+        const d = Number($("#coinDelta").value || 0) || 0;
+        const coinNew = Math.max(0, coins + d);
+        $("#coinHint").innerHTML = "调整后：<b class='gold'>◎" + fmtNum(coinNew) +
+          "</b> 金币（" + (coinNew - coins >= 0 ? "+" : "") + fmtNum(coinNew - coins) +
+          "）· 功德保持 <b class='gold'>" + fmtNum(merit) + "</b> 不变";
+      };
+      modal("调整金币 · " + name,
+        '<div class="muted" style="line-height:1.8">当前 <b class="gold">◎' + fmtNum(coins) +
+        '</b> 金币 · <b class="gold">' + fmtNum(merit) + '</b> 功德。<br>' +
+        '只动金币，<b>功德不变</b>。正数直接送、负数直接扣，' +
+        '送出去的金币不占「100 功德 = 1 金币」的额度，之后继续敲木鱼照旧攒金币。' +
+        '扣到 0 为止，不会变成负数。</div>' +
+        '<label class="f">调整数量（金币，正负均可）</label>' +
+        '<input type="number" id="coinDelta" style="width:100%" value="10" step="1">' +
+        '<div class="ops" style="margin-top:10px">' +
+          '<button data-coin="1">+1</button>' +
+          '<button data-coin="10">+10</button>' +
+          '<button data-coin="50">+50</button>' +
+          '<button data-coin="100">+100</button>' +
+          '<button data-coin="-10">-10</button>' +
+        '</div>' +
+        '<div class="muted" id="coinHint" style="margin-top:10px;font-size:13px;line-height:1.7"></div>',
+        [{ text: "取消", cls: "ghost", fn: closeModal },
+         { text: "确认调整", cls: "", fn: async () => {
+            try {
+              const d = Number($("#coinDelta").value || 0);
+              if (!d) { toast("调整数量不能为 0", true); return; }
+              const r = await api("/admin/api/user/coins", { method: "POST",
+                json: { username: name, delta: d } });
+              closeModal();
+              toast(name + "：金币 " + (r.coinDelta >= 0 ? "+" : "") + fmtNum(r.coinDelta) +
+                    " → ◎" + fmtNum(r.coins) + " · 功德 " + fmtNum(r.merit) + "（未变）");
+              loadUsers();
+            } catch(e) { toast(e.message, true); }
+         } }]);
+      $("#coinDelta").addEventListener("input", hint);
+      document.querySelectorAll("#modalBody button[data-coin]").forEach(b =>
+        b.addEventListener("click", () => { $("#coinDelta").value = b.dataset.coin; hint(); }));
+      hint();
+      return;
+    }
+    if (act === "internal"){
+      const on = value === "1";
+      await api("/admin/api/user/internal", { method: "POST",
+        json: { username: name, internal: on } });
+      toast(on ? name + " 已标记为内部研发账号" : name + " 已取消内部标记");
+      loadUsers();
+      return;
+    }
+    if (act === "delete"){
+      modal("删除账号 · " + name,
+        '<div class="muted" style="line-height:1.7">删除后该账号的会话、验证码、增量记录、设备记录会一并清除，<b>不可恢复</b>。' +
+        '功德计数也会消失。如果只是想暂时挡住他，用「停用」。</div>' +
+        '<label class="f">输入完整账号名确认</label>' +
+        '<input type="text" id="delConfirm" style="width:100%" placeholder="' + esc(name) + '" autocapitalize="none" spellcheck="false">',
+        [{ text: "取消", cls: "ghost", fn: () => $("#modal").classList.add("hidden") },
+         { text: "永久删除", cls: "danger", fn: async () => {
+            try {
+              await api("/admin/api/user/delete", { method: "POST",
+                json: { username: name, confirm: $("#delConfirm").value.trim() } });
+              $("#modal").classList.add("hidden");
+              toast("已删除 " + name);
+              loadUsers();
+            } catch(e) { toast(e.message, true); }
+         } }]);
+      return;
+    }
+    if (act === "otp"){
+      const d = await api("/admin/api/user/otp", { method: "POST", json: { username: name } });
+      modal("新验证码 · " + name,
+        '<div class="muted" style="font-size:12px">把下面 6 位数字发给用户，登录时和激活码一起用。</div>' +
+        '<div style="font-size:38px;letter-spacing:.32em;color:var(--gold);text-align:center;margin:22px 0 8px;font-weight:600">' + esc(d.otp) + '</div>' +
+        '<div class="muted" style="text-align:center;font-size:12px">有效期至 ' + esc(fmtTime(d.expiresAt)) + '（一次性，错误 5 次作废）</div>',
+        [{ text: "复制", cls: "ghost", fn: () => copy(d.otp) }]);
+    } else if (act === "detail"){
+      await showUserDetail(name);
+    } else if (act === "disable" || act === "enable"){
+      const to = act === "enable" ? "active" : "disabled";
+      confirmBox(act === "enable" ? "启用账号" : "停用账号",
+        act === "enable" ? ("让「" + name + "」恢复登录与同步？") : ("停用后「" + name + "」立即掉线、无法登录，计数保留。继续？"),
+        async () => {
+          await api("/admin/api/user/status", { method: "POST", json: { username: name, status: to } });
+          toast(to === "active" ? "已启用" : "已停用");
+          loadUsers();
+        });
+    }
+  } catch(e) { toast(e.message, true); }
+}
+
+async function showUserDetail(name){
+  const d = await api("/admin/api/user/detail?name=" + encodeURIComponent(name));
+  const u = d.user;
+  const bars = barChart(d.series);
+  const devRows = d.devices.length ? d.devices.map(x =>
+    '<tr><td class="mono">' + esc(x.deviceId.slice(0, 12)) + '…</td><td>' + esc(x.version || "—") + '</td>' +
+    '<td>' + (x.online ? '<span class="gold">在线</span>' : fmtAgo(x.lastSeen)) + '</td>' +
+    '<td class="hide-sm">' + (x.pushAck ? esc(fmtTime(x.pushAck)) : '<span class="muted">—</span>') + '</td>' +
+    '<td class="muted mono hide-sm">' + esc(x.ip) + '</td></tr>').join("")
+    : '<tr><td colspan="5" class="muted">还没有上报过设备</td></tr>';
+  const sessRows = d.sessions.length ? d.sessions.map(s =>
+    '<tr><td class="mono">' + esc(s.sid) + '</td><td>' + esc(fmtTime(s.createdAt)) + '</td>' +
+    '<td>' + (s.revoked ? '<span class="tag off">已吊销</span>' : esc(fmtTime(s.expiresAt))) + '</td></tr>').join("")
+    : '<tr><td colspan="3" class="muted">没有会话</td></tr>';
+
+  modal("账号详情 · " + name,
+    '<div class="cards" style="grid-template-columns:repeat(3,1fr)">' +
+      '<div class="card" style="padding:12px 14px"><div class="k">累计</div><div class="v" style="font-size:22px">' + fmtNum(u.count) + '</div></div>' +
+      '<div class="card" style="padding:12px 14px"><div class="k">状态</div><div class="v" style="font-size:18px">' + (u.status === "active" ? "正常" : "停用") + '</div></div>' +
+      '<div class="card" style="padding:12px 14px"><div class="k">最近活跃</div><div class="v" style="font-size:15px">' + (u.online ? "在线" : fmtAgo(u.lastSeen)) + '</div></div>' +
+    '</div>' +
+    '<div class="muted" style="font-size:12px;margin-top:10px">创建于 ' + esc(fmtTime(u.createdAt)) + " · rev " + u.rev + (u.note ? " · " + esc(u.note) : "") + '</div>' +
+    '<div class="panel" style="margin-top:10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">' +
+      '<span class="muted" style="font-size:12px">登录凭证</span>' +
+      '<span>手机号：<b class="' + (u.phone ? 'gold' : 'muted') + '">' + (u.phone ? esc(u.phone) : "未绑定") + '</b></span>' +
+      '<span>密码：<b class="' + (u.hasPassword ? 'gold' : 'muted') + '">' + (u.hasPassword ? "已设置" : "未设置") + '</b></span>' +
+    '</div>' +
+    '<h2 style="color:var(--gold);font-size:13px;margin:18px 0 8px">近 14 天敲击</h2>' + bars +
+    '<h2 style="color:var(--gold);font-size:13px;margin:18px 0 8px">设备</h2>' +
+    '<table><thead><tr><th>设备</th><th>版本</th><th>最近</th><th class="hide-sm">推送回执</th><th class="hide-sm">IP</th></tr></thead><tbody>' + devRows + '</tbody></table>' +
+    '<h2 style="color:var(--gold);font-size:13px;margin:18px 0 8px">会话</h2>' +
+    '<table><thead><tr><th>sid</th><th>登录时间</th><th>到期 / 状态</th></tr></thead><tbody>' + sessRows + '</tbody></table>',
+    [
+      { text: "绑定手机号/密码", cls: "", fn: () => showBindAuth(name, u.phone, u.hasPassword) },
+      { text: "清理离线设备", cls: "ghost", fn: () => confirmBox("清理离线设备",
+          "把「" + name + "」名下 1 天没上报过的设备记录删掉（只影响这里的展示，不动会话和功德）。" +
+          "换签名/重装后多出来的那台旧设备就靠这个收掉；真机还在用的话 30 秒内会自动回来。确定？",
+          async () => { const r = await api("/admin/api/user/devices/purge", { method: "POST",
+            json: { username: name, days: 1 } }); toast("已清理 " + (r.removed || 0) + " 台离线设备"); closeModal(); }) },
+      { text: "归零计数", cls: "ghost", fn: () => confirmBox("归零计数",
+          "把「" + name + "」的计数清零（云端与所有设备下次同步后都会变 0）。确定？",
+          async () => { await api("/admin/api/user/reset", { method: "POST", json: { username: name } }); toast("已归零"); closeModal(); loadUsers(); }) },
+      { text: "关闭", cls: "ghost", fn: closeModal }
+    ]);
+}
+
+/* ---------------- 给已有账号绑定手机号/密码 ---------------- */
+function showBindAuth(name, phone, hasPassword){
+  modal("绑定手机号/密码 · " + name,
+    '<div class="muted" style="font-size:12px;line-height:1.7;margin-bottom:12px">' +
+      '给账号「<b class="gold">' + esc(name) + '</b>」补绑登录凭证，用于手机号/密码登录。' +
+      '当前：手机号 ' + (phone ? esc(phone) : '<span class="muted">未绑定</span>') +
+      ' · 密码 ' + (hasPassword ? '已设置' : '<span class="muted">未设置</span>') +
+      '<br>手机号和密码可只填一项；留空的项保持原样。密码需 8-32 位且含字母与数字。</div>' +
+    '<label class="f">手机号（11 位，留空不改）</label>' +
+    '<input type="text" id="baPhone" style="width:100%" placeholder="' +
+      (phone ? esc(phone) + '（当前）' : '例如 13800138000') + '" autocomplete="off">' +
+    '<label class="f" style="margin-top:10px">登录密码（留空不改）</label>' +
+    '<input type="password" id="baPwd" style="width:100%" placeholder="8-32 位字母+数字">' +
+    '<div id="baResult" style="margin-top:14px"></div>',
+    [
+      { text: "取消", cls: "ghost", fn: () => showUserDetail(name) },
+      { text: "保存绑定", cls: "", fn: saveBindAuth }
+    ]);
+  setTimeout(() => $("#baPhone").focus(), 80);
+}
+
+async function saveBindAuth(){
+  const dlg = $("#modalTitle").textContent;
+  const name = dlg.replace(/^绑定手机号\/密码 · /, "");
+  const phone = ($("#baPhone").value || "").trim();
+  const pwd = $("#baPwd").value || "";
+  if (!phone && !pwd) { toast("手机号和密码至少填一项", true); return; }
+  const btn = document.querySelectorAll("#modalFoot .btn")[1];
+  if (btn) btn.disabled = true;
+  try {
+    const r = await api("/admin/api/user/bind", { method: "POST",
+      json: { username: name, phone: phone, password: pwd } });
+    toast("已绑定：" + (r.changed || []).join("、"));
+    showUserDetail(name);
+  } catch(e) { toast(e.message, true); if (btn) btn.disabled = false; }
+}
+
+/* ---------------- 部署设置（登录方式 / 短信 AK） ---------------- */
+let authMode = "sms";
+
+function paintMode(){
+  const act = $("#modeActivation"), sms = $("#modeSms");
+  act.classList.toggle("ghost", authMode !== "activation");
+  sms.classList.toggle("ghost", authMode !== "sms");
+  act.style.borderColor = authMode === "activation" ? "var(--gold)" : "";
+  sms.style.borderColor = authMode === "sms" ? "var(--gold)" : "";
+}
+
+async function loadSettings(){
+  try {
+    const d = await api("/admin/api/settings");
+    authMode = d.mode || "sms";
+    const s = d.sms || {};
+    $("#smsAk").value = s.access_key_id || "";
+    $("#smsSign").value = s.sign_name || "";
+    $("#smsTpl").value = s.template_code || "";
+    $("#smsApp").value = s.sdk_app_id || "";
+    $("#smsSecret").value = "";
+    $("#smsSecretHint").textContent = s.access_key_secret_set
+      ? "已设置（留空表示不修改）" : "未设置";
+    $("#modeHint").textContent = (authMode === "sms" ? "当前：手机验证码登录" : "当前：激活码登录")
+      + (s.access_key_secret_set && d.smsReady ? " · 短信 AK 已就绪" : " · 短信 AK 未就绪");
+    paintMode();
+  } catch(e) { $("#modeHint").textContent = "加载失败：" + e.message; }
+}
+
+$("#modeActivation").addEventListener("click", async () => {
+  try {
+    await api("/admin/api/settings", { method: "POST", json: { mode: "activation" } });
+    authMode = "activation"; paintMode(); loadSettings(); toast("已切换为激活码登录");
+  } catch(e) { toast("切换失败：" + e.message, true); }
+});
+
+$("#modeSms").addEventListener("click", async () => {
+  try {
+    await api("/admin/api/settings", { method: "POST", json: { mode: "sms" } });
+    authMode = "sms"; paintMode(); loadSettings(); toast("已切换为手机验证码登录");
+  } catch(e) { toast("切换失败：" + e.message, true); }
+});
+
+function smsPayload(){
+  const body = { mode: authMode, sms: {
+    access_key_id: $("#smsAk").value.trim(),
+    sign_name: $("#smsSign").value.trim(),
+    template_code: $("#smsTpl").value.trim(),
+    sdk_app_id: $("#smsApp").value.trim()
+  }};
+  const secret = $("#smsSecret").value.trim();
+  if (secret) body.sms.access_key_secret = secret;
+  return body;
+}
+
+$("#smsSave").addEventListener("click", async () => {
+  const btn = $("#smsSave"); btn.disabled = true;
+  try {
+    const d = await api("/admin/api/settings", { method: "POST", json: smsPayload() });
+    $("#smsHint").textContent = "已保存 · 登录方式：" + (d.mode === "sms" ? "手机验证码" : "激活码")
+      + (d.smsReady ? " · 短信可用" : " · 短信未就绪");
+    $("#smsSecret").value = "";
+    toast("设置已保存");
+    loadSettings();
+  } catch(e) { $("#smsHint").textContent = "保存失败：" + e.message; toast("保存失败", true); }
+  finally { btn.disabled = false; }
+});
+
+$("#smsTest").addEventListener("click", async () => {
+  const phone = $("#smsPhone").value.trim();
+  if (!phone) { toast("先填测试手机号", true); return; }
+  const btn = $("#smsTest"); btn.disabled = true; btn.textContent = "发送中…";
+  try {
+    const d = await api("/admin/api/settings/test-sms", { method: "POST", json: { phone: phone } });
+    $("#smsHint").textContent = d.message || "短信已发出";
+    toast("短信已发出");
+  } catch(e) { $("#smsHint").textContent = "发送失败：" + e.message; toast("发送失败", true); }
+  finally { btn.disabled = false; btn.textContent = "发送测试短信"; }
+});
+
+/* ---------------- 意见反馈 ---------------- */
+const FB_STATUS = { new: "待处理", read: "已读", done: "已处理" };
+function fbFileUrl(id, f){
+  return "/admin/api/feedback/file?id=" + id + "&f=" + encodeURIComponent(f);
+}
+async function loadFeedback(){
+  try {
+    const d = await api("/admin/api/feedback/list?limit=100");
+    const items = d.items || [];
+    $("#fbHint").textContent = "共 " + items.length + " 条";
+    $("#fbRows").innerHTML = items.length ? items.map(it =>
+      '<tr class="fbrow" data-id="' + it.id + '" style="cursor:pointer">' +
+      '<td class="mono">' + it.id + '</td>' +
+      '<td>' + esc(it.username) + '</td>' +
+      '<td class="muted">' + esc(fmtTime(it.createdAt)) + '</td>' +
+      '<td>' + esc(it.preview) + (it.textLen > 60 ? '…' : '') + '</td>' +
+      '<td class="muted">图 ' + (it.images || []).length +
+        ((it.videos || []).length ? ' · 视频 ' + it.videos.length : '') + '</td>' +
+      '<td>' + esc(FB_STATUS[it.status] || it.status) + '</td></tr>').join("")
+      : '<tr><td colspan="6" class="muted">还没有反馈</td></tr>';
+    document.querySelectorAll("#fbRows tr.fbrow").forEach(tr => {
+      tr.addEventListener("click", () => showFeedback(parseInt(tr.dataset.id)));
+    });
+  } catch(e) { toast("加载失败：" + e.message, true); }
+}
+$("#fbRefresh").addEventListener("click", loadFeedback);
+
+async function showFeedback(id){
+  try {
+    const d = await api("/admin/api/feedback/detail?id=" + id);
+    const it = d.item;
+    const imgs = (it.images || []).map(f =>
+      '<div style="display:inline-block;margin:8px 10px 0 0;vertical-align:top">' +
+      '<img src="' + fbFileUrl(id, f.f) + '" style="max-width:220px;max-height:180px;' +
+      'border-radius:8px;border:1px solid #2a2620;display:block">' +
+      '<div class="muted" style="font-size:11px;margin-top:4px">' + esc(f.f) + ' · ' + fmtSize(f.n) + '</div></div>').join("");
+    const vids = (it.videos || []).map(f =>
+      '<div style="margin-top:12px">' +
+      '<video controls preload="metadata" style="max-width:100%;max-height:320px;border-radius:8px" ' +
+      'src="' + fbFileUrl(id, f.f) + '"></video>' +
+      '<div class="muted" style="font-size:11px;margin-top:4px">' + esc(f.f) + ' · ' + fmtSize(f.n) + ' · ' +
+      '<a href="' + fbFileUrl(id, f.f) + '" download="' + esc(f.f) + '" style="color:var(--gold)">下载</a></div></div>').join("");
+    modal("反馈 #" + id + " · " + it.username,
+      '<div class="muted" style="font-size:12px;margin-bottom:10px">' +
+        esc(fmtTime(it.createdAt)) + ' · IP ' + esc(it.ip) +
+        ' · 客户端 ' + esc(it.appVer || "—") + ' · ' + esc(FB_STATUS[it.status] || it.status) + '</div>' +
+      '<div class="panel" style="margin-top:0;background:#120f0c;white-space:pre-wrap;line-height:1.8;max-height:280px;overflow:auto">' +
+        esc(it.text) + '</div>' +
+      (imgs ? '<h2 style="color:var(--gold);font-size:13px;margin:16px 0 6px">截图</h2>' + imgs : '') +
+      (vids ? '<h2 style="color:var(--gold);font-size:13px;margin:16px 0 6px">视频</h2>' + vids : ''),
+      [
+        { text: "标记已处理", cls: "", fn: async () => {
+            await api("/admin/api/feedback/status", { method: "POST",
+              json: { id: id, status: "done" } });
+            toast("已标记处理"); closeModal(); loadFeedback(); } },
+        { text: "关闭", cls: "ghost", fn: closeModal }
+      ]);
+  } catch(e) { toast("加载失败：" + e.message, true); }
+}
+
+/* ---------------- 新建账号 ---------------- */
+$("#btnNewUser").addEventListener("click", async () => {
+  // 建号表单跟着登录方式走：先把设置拉一次（可能还没打开过设置页）
+  try { await loadSettings(); } catch(e) {}
+  const smsMode = authMode === "sms";
+  const loginFields = smsMode
+    ? '<label class="f">手机号（登录用，必填）</label>' +
+      '<input type="text" id="nuPhone" style="width:100%" placeholder="11 位手机号" autocomplete="off">' +
+      '<label class="f">初始密码（字母+数字，8-32 位，必填）</label>' +
+      '<input type="text" id="nuPwd" style="width:100%" placeholder="至少 8 位，含字母和数字">'
+    : '<div class="muted" style="font-size:12px;margin:10px 0;padding:10px;' +
+      'background:#120f0c;border-radius:8px">当前是<b class="gold">激活码登录</b>：' +
+      '建完账号后把下方「激活码」发给用户即可，不需要手机号和密码。</div>';
+  modal("新建账号",
+    '<label class="f">账号（2-32 位字母/数字/下划线/点/横线）</label>' +
+    '<input type="text" id="nuName" style="width:100%" placeholder="例如 mama" autocomplete="off">' +
+    loginFields +
+    '<label class="f">备注（可选）</label>' +
+    '<input type="text" id="nuNote" style="width:100%" placeholder="这是谁的手机">' +
+    '<label class="f" style="margin-top:16px;display:flex;align-items:center;gap:8px">' +
+    '<input type="checkbox" id="nuInternal" style="width:auto;margin:0">' +
+    '<span>内部研发账号（客户端显示「内部研发专用账号」水印与登录欢迎框）</span></label>' +
+    '<div id="nuResult" style="margin-top:16px"></div>',
+    [{ text: "创建", cls: "", fn: createUser }]);
+  setTimeout(() => $("#nuName").focus(), 80);
+});
+
+async function createUser(){
+  const name = ($("#nuName").value || "").trim();
+  const note = ($("#nuNote").value || "").trim();
+  if (!name) { toast("请填账号", true); return; }
+  const btn = document.querySelector("#modalFoot .btn");
+  if (btn) btn.disabled = true;
+  try {
+    const internal = !!($("#nuInternal") && $("#nuInternal").checked);
+    const phone = ($("#nuPhone") ? $("#nuPhone").value : "").trim();
+    const pwd = ($("#nuPwd") ? $("#nuPwd").value : "").trim();
+    const d = await api("/admin/api/user/create",
+      { method: "POST", json: { username: name, note: note, internal: internal,
+                                phone: phone, password: pwd } });
+    const txt = "账号: " + d.user.username + (d.user.internal ? "（内部研发）" : "") +
+                "\n激活码: " + d.activation + "\n验证码: " + d.otp +
+                "\n服务器: " + d.server + "\n有效期至: " + fmtTime(d.otpExpiresAt) + "\n";
+    $("#nuResult").innerHTML =
+      '<div class="panel" style="margin-top:0;background:#120f0c">' +
+      '<div class="muted" style="font-size:12px">账号已创建' +
+      (d.user.internal ? ' · <b class="gold">内部研发账号</b>' : '') +
+      '。激活码就是私钥，只显示这一次，请立刻转交（关掉就没了）。</div>' +
+      '<div style="margin-top:10px"><span class="muted" style="font-size:12px">激活码</span>' +
+      '<textarea id="actCode" readonly rows="4" style="margin-top:6px" class="mono">' + esc(d.activation) + '</textarea></div>' +
+      '<div class="row" style="margin-top:10px"><span class="muted" style="font-size:12px">验证码</span>' +
+      '<b class="gold" style="font-size:22px;letter-spacing:.22em">' + esc(d.otp) + '</b>' +
+      '<span class="muted" style="font-size:12px">有效期至 ' + esc(fmtTime(d.otpExpiresAt)) + '</span></div>' +
+      '<div class="row" style="margin-top:12px">' +
+      '<button class="btn ghost" id="btnCopyAct">复制激活码</button>' +
+      '<button class="btn ghost" id="btnDlAct">下载激活信息</button>' +
+      '<button class="btn ghost" id="btnCopyTxt">复制全部</button></div>' +
+      '<div class="muted mono" style="margin-top:10px;font-size:11px">公钥指纹 ' + esc(d.fingerprint) + '</div>' +
+      '</div>';
+    $("#btnCopyAct").onclick = () => copy(d.activation);
+    $("#btnCopyTxt").onclick = () => copy(txt);
+    $("#btnDlAct").onclick = () => download(d.user.username + "-激活信息.txt", txt);
+    $("#nuName").disabled = true; $("#nuNote").disabled = true;
+    $("#modalFoot").innerHTML = "";
+    const b = document.createElement("button"); b.className = "btn"; b.textContent = "完成";
+    b.onclick = () => { closeModal(); loadUsers(); loadSummary().catch(()=>{}); };
+    $("#modalFoot").appendChild(b);
+  } catch(e) {
+    toast(e.message, true);
+    if (btn) btn.disabled = false;
+  }
+}
+
+/* ---------------- 发布 ---------------- */
+async function loadRelease(){
+  const d = await api("/admin/api/summary");
+  const r = d.release;
+  const pub = d.publicUrl || location.origin;
+  const info = $("#releaseInfo");
+  if (!r){
+    info.innerHTML = '<span class="muted">还没有发布过安装包。上传一个 APK，客户端就会开始收到更新。</span>';
+    $("#apkCode").value = 12; $("#apkName").value = "1.8.0";
+  } else {
+    info.innerHTML =
+      '<div class="row" style="gap:26px;align-items:flex-start;flex-wrap:wrap">' +
+      '<div><div class="k muted" style="font-size:12px">版本</div><div style="font-size:26px;color:var(--gold);font-weight:600">v' + esc(r.versionName) + '</div>' +
+      '<div class="muted" style="font-size:12px">versionCode ' + r.versionCode + " · " + fmtSize(r.size) + '</div></div>' +
+      '<div style="flex:1;min-width:220px"><div class="k muted" style="font-size:12px">更新说明</div>' +
+      '<div style="white-space:pre-wrap">' + (r.notes ? esc(r.notes) : '<span class="muted">无</span>') + '</div></div>' +
+      '<div><div class="k muted" style="font-size:12px">发布时间</div><div>' + fmtTime(r.publishedAt) + '</div>' +
+      '<div class="mono muted" style="font-size:11px;margin-top:6px">sha256 ' + esc(r.sha256.slice(0, 16)) + '…</div>' +
+      '<a href="' + esc(pub) + '/api/v1/app/download" style="font-size:12px">下载当前安装包 ↓</a></div>' +
+      '</div>';
+    $("#apkCode").value = r.versionCode + 1;
+    $("#apkName").value = nextName(r.versionName);
+  }
+  $("#pushState").innerHTML = d.push
+    ? '进行中：推送到 <b class="gold">v' + esc(d.push.versionName || d.push.versionCode) + '</b>' +
+      (d.push.force ? ' · <span style="color:var(--red)">强制</span>' : '') +
+      (d.push.round ? ' · 第 ' + d.push.round + ' 轮' : '') +
+      '<br>始于 ' + esc(fmtTime(d.push.at)) +
+      '<br>已收到通知 <b>' + (d.push.acked || 0) + '</b> 台 · 待升级 <b>' + (d.push.pending || 0) +
+      '</b> 台 · 已升级 <b>' + (d.push.upgraded || 0) + '</b> 台（共上报 ' + (d.push.total || 0) + ' 台）' +
+      (d.push.message ? '<br>文案：' + esc(d.push.message) : '')
+    : '当前没有进行中的推送';
+
+  const hist = d.pushHistory || [];
+  $("#pushHistory").innerHTML = hist.length
+    ? '<div class="muted" style="font-size:12px;margin-bottom:6px">推送记录（最近 15 次）</div>' +
+      hist.slice().reverse().map(x =>
+        '<div class="row between" style="border-top:1px solid #201a14;padding:7px 0;font-size:12px">' +
+        '<span>' + esc(fmtTime(x.at)) + ' · v' + esc(x.versionName || x.versionCode) +
+        (x.round ? ' · 第' + x.round + '轮' : '') +
+        (x.force ? ' · <span style="color:var(--red)">强制</span>' : '') + '</span>' +
+        '<span class="muted" style="max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' +
+        esc(x.message || '—') + '</span></div>').join("")
+    : '';
+  loadSecurity().catch(()=>{});
+}
+
+/* 安装包安全检测报告 */
+async function loadSecurity(){
+  const d = await api("/admin/api/security");
+  const rep = d.report;
+  const box = $("#secReport");
+  if (!rep || rep.error){ box.innerHTML = '<span class="muted">' + esc((rep && rep.error) || '暂无报告') + '</span>'; return; }
+  $("#secTime").textContent = rep.scannedAt ? "· " + fmtTime(rep.scannedAt) : "";
+  const vd = rep.verdict === "blocked" ? '<span style="color:var(--red)">已拦截</span>'
+           : rep.verdict === "warn" ? '<span style="color:var(--gold)">需留意</span>'
+           : '<span style="color:var(--green)">通过</span>';
+  const s = rep.signature || {}, safe = rep.safety || {}, sim = rep.similarity || {}, mal = rep.malware || {};
+  const sigOk = s.ok;
+  const permHtml = (safe.permissions || []).length
+    ? (safe.permissions || []).map(p => '<span style="font-size:11px;margin:2px;display:inline-block;padding:2px 6px;border:1px solid var(--line);border-radius:10px">' + esc(p.replace("android.permission.","")) + '</span>').join("")
+    : '<span class="muted">未解析到权限</span>';
+  const findings = (rep.findings || []).map(f =>
+    '<div style="border-top:1px solid #201a14;padding:6px 0;font-size:12px">' +
+    '<span style="color:' + (f.level === "error" ? "var(--red)" : f.level === "warn" ? "var(--gold)" : "var(--muted)") + '">' +
+    (f.level === "error" ? "严重" : f.level === "warn" ? "提示" : "信息") + '</span> · ' + esc(f.message) + '</div>').join("");
+  const simTxt = sim.available
+    ? 'DEX 文件名重合 ' + Math.round((sim.dexNameJaccard || 0) * 100) + '% · 体积变化 ' +
+      (sim.sizeDelta > 0 ? '+' : '') + fmtSize(Math.abs(sim.sizeDelta || 0))
+    : '<span class="muted">无对比基准（首次发布）</span>';
+  box.innerHTML =
+    '<div class="grid2" style="gap:12px">' +
+    '<div>' +
+      '<div style="font-size:13px;margin-bottom:6px">签名核验：<b>' + (sigOk ? '<span style="color:var(--green)">通过</span>' : '<span style="color:var(--red)">不通过</span>') + '</b></div>' +
+      '<div class="muted mono" style="font-size:11px;line-height:1.7">' +
+        '主体 CN：' + esc(s.cn || '—') + '<br>' +
+        '方案：' + esc((s.schemes || []).join(" / ") || '—') + '<br>' +
+        '指纹：' + esc((s.sha256 || '').slice(0, 24)) + '…<br>' +
+        '有效期至：' + esc(s.notAfter || '—') + '</div>' +
+      '<div style="font-size:12px;margin-top:10px">代码相似度：' + simTxt + '</div>' +
+    '</div>' +
+    '<div>' +
+      '<div style="font-size:13px;margin-bottom:6px">风险分：<b>' + (rep.riskScore || 0) + '</b> · 结论：' + vd + '</div>' +
+      '<div class="muted" style="font-size:11px;line-height:1.7">' +
+        '包名：' + esc(safe.packageName || '—') + '<br>' +
+        '版本：' + esc(safe.versionName || (rep.versionName || '—')) + '<br>' +
+        '权限数：' + (safe.permissions || []).length + ' · 体积：' + fmtSize(safe.totalSize || 0) + '</div>' +
+      '<div style="margin-top:8px">' + permHtml + '</div>' +
+    '</div></div>' +
+    '<div style="margin-top:10px">' + (findings || '<span class="muted">无异常命中</span>') + '</div>' +
+    '<div class="muted" style="font-size:11px;margin-top:8px">' + esc(mal.note || '') + '</div>';
+}
+
+function nextName(v){
+  const m = String(v || "").match(/^(\d+)\.(\d+)\.(\d+)$/);
+  if (!m) return "";
+  return m[1] + "." + m[2] + "." + (parseInt(m[3], 10) + 1);
+}
+
+$("#btnPublish").addEventListener("click", () => {
+  const file = $("#apkFile").files[0];
+  const code = parseInt($("#apkCode").value, 10);
+  const name = ($("#apkName").value || "").trim();
+  const notes = ($("#apkNotes").value || "").trim();
+  if (!file) return toast("先选一个 APK", true);
+  if (!code || code < 1) return toast("versionCode 要填正整数", true);
+  if (!name) return toast("版本名不能空", true);
+  if (!/\.apk$/i.test(file.name)) return toast("文件后缀不是 .apk", true);
+
+  const bar = $("#upBar"), wrap = $("#upWrap"), hint = $("#upHint");
+  wrap.classList.remove("hidden"); bar.style.width = "0%";
+  $("#btnPublish").disabled = true;
+  hint.textContent = "上传中…";
+
+  const xhr = new XMLHttpRequest();
+  xhr.open("POST", API + "/publish?code=" + code + "&name=" + encodeURIComponent(name) +
+                   "&notes=" + encodeURIComponent(notes), true);
+  xhr.setRequestHeader("X-Muyu-Admin", "1");
+  xhr.setRequestHeader("Content-Type", "application/octet-stream");
+  xhr.upload.onprogress = e => {
+    if (!e.lengthComputable) return;
+    const p = Math.round(e.loaded / e.total * 100);
+    bar.style.width = p + "%"; hint.textContent = "上传中 " + p + "%";
+  };
+  xhr.onload = () => {
+    $("#btnPublish").disabled = false;
+    let d = null; try { d = JSON.parse(xhr.responseText); } catch(e) {}
+    if (xhr.status === 200 && d && d.ok){
+      bar.style.width = "100%";
+      hint.textContent = "已发布 v" + d.release.versionName;
+      toast("已发布 v" + d.release.versionName);
+      loadRelease().catch(()=>{});
+    } else if (xhr.status === 401){
+      showLogin();
+    } else {
+      hint.textContent = "";
+      toast((d && d.message) || ("上传失败（HTTP " + xhr.status + "）"), true);
+    }
+  };
+  xhr.onerror = () => { $("#btnPublish").disabled = false; hint.textContent = ""; toast("网络中断，上传失败", true); };
+  xhr.send(file);
+});
+
+$("#btnPush").addEventListener("click", async () => {
+  try {
+    const d = await api("/admin/api/push", { method: "POST",
+      json: { message: $("#pushMsg").value || "", force: $("#pushForce").checked } });
+    toast("已推送 v" + (d.push.versionName || d.push.versionCode));
+    $("#pushMsg").value = "";
+    loadRelease().catch(()=>{});
+  } catch(e) { toast(e.message, true); }
+});
+
+$("#btnPushAgain").addEventListener("click", async () => {
+  try {
+    const d = await api("/admin/api/push", { method: "POST", json: { reuse: true } });
+    toast("已重新推送 v" + (d.push.versionName || d.push.versionCode) + "（第 " + d.push.round + " 轮）");
+    loadRelease().catch(()=>{});
+  } catch(e) { toast(e.message, true); }
+});
+
+$("#btnPushClear").addEventListener("click", async () => {
+  try { await api("/admin/api/push", { method: "POST", json: { action: "clear" } }); toast("已撤回推送"); loadRelease().catch(()=>{}); }
+  catch(e) { toast(e.message, true); }
+});
+
+/* ---------------- PK 房间 ---------------- */
+const PK_STATUS_TXT = { waiting: "等待中", ready: "待准备", active: "对战中", finished: "已结束", cancelled: "已解散" };
+
+function pkStatusTag(st, secondsLeft){
+  if (st === "waiting") return '<span class="tag" style="color:var(--blue);border-color:#31506e">等待中</span>';
+  if (st === "ready") return '<span class="tag" style="color:var(--gold);border-color:#6e5a2e">待准备</span>';
+  if (st === "active") return '<span class="tag" style="color:var(--green);border-color:#2e5a3c">对战中</span>' +
+    (secondsLeft ? ' <span class="muted" style="font-size:11px">剩 ' + secondsLeft + 's</span>' : "");
+  if (st === "cancelled") return '<span class="tag off">已解散</span>';
+  return '<span class="tag">已结束</span>';
+}
+
+function pkScore(h, g){
+  const lead = h === g ? "" : (h > g ? "h" : "g");
+  return '<span class="num" style="font-size:14px">' +
+    '<b style="color:' + (lead === "h" ? "var(--gold)" : "var(--text)") + '">' + fmtNum(h) + '</b>' +
+    ' <span class="muted">:</span> ' +
+    '<b style="color:' + (lead === "g" ? "var(--gold)" : "var(--text)") + '">' + fmtNum(g) + '</b></span>';
+}
+
+async function loadPkRooms(){
+  const status = $("#pkFilter").value || "all";
+  const d = await api("/admin/api/pk/rooms?status=" + encodeURIComponent(status) + "&limit=120");
+  $("#pkWaiting").textContent = fmtNum(d.stats.waiting + d.stats.ready);
+  $("#pkToday").textContent = fmtNum(d.stats.today);
+  $("#pkTotal").textContent = fmtNum(d.stats.total);
+  $("#pkTotalSub").textContent = "待准备 " + d.stats.ready + " · 结束 " +
+    d.stats.finished + " · 解散 " + d.stats.cancelled;
+
+  const tb = $("#pkBody");
+  tb.innerHTML = "";
+  if (!d.rooms.length){
+    tb.innerHTML = '<tr><td colspan="8" class="muted">还没有房间（客户端创建 PK 后会出现在这里）</td></tr>';
+    return;
+  }
+  d.rooms.forEach(r => {
+    const tr = document.createElement("tr");
+    tr.innerHTML =
+      '<td class="mono muted">#' + r.id + '</td>' +
+      '<td><b class="mono" style="letter-spacing:.14em;color:var(--gold)">' + esc(r.code) + '</b></td>' +
+      '<td>' + pkStatusTag(r.status, r.secondsLeft) + '</td>' +
+      '<td>' + (r.host ? '<span class="dot on"></span>' + esc(r.host) : '<span class="muted">—</span>') + '</td>' +
+      '<td>' + (r.guest ? esc(r.guest) : '<span class="muted">虚位以待</span>') + '</td>' +
+      '<td class="right">' + pkScore(r.hostHits, r.guestHits) + '</td>' +
+      '<td title="' + esc(fmtTime(r.createdAt)) + '" class="muted">' + fmtAgo(r.createdAt) + '</td>' +
+      '<td class="right"><div class="ops" style="justify-content:flex-end">' +
+        '<button data-act="pkdetail" data-id="' + r.id + '">详情</button>' +
+        (r.status === "waiting" || r.status === "ready" || r.status === "active"
+          ? '<button class="danger" data-act="pkclose" data-id="' + r.id + '" data-code="' + esc(r.code) + '">解散</button>'
+          : '') +
+      '</div></td>';
+    tb.appendChild(tr);
+  });
+  tb.querySelectorAll("button[data-act]").forEach(b => b.addEventListener("click", () => {
+    if (b.dataset.act === "pkdetail") showPkRoom(b.dataset.id).catch(e => toast(e.message, true));
+    else if (b.dataset.act === "pkclose") confirmBox("解散房间 " + b.dataset.code,
+      "强制把房间「" + b.dataset.code + "」标为已解散，双方客户端会立即退出对局。继续？",
+      async () => {
+        await api("/admin/api/pk/room/close", { method: "POST", json: { roomId: Number(b.dataset.id) } });
+        toast("已解散");
+        loadPkRooms();
+      });
+  }));
+}
+
+async function showPkRoom(id){
+  const d = await api("/admin/api/pk/room?id=" + encodeURIComponent(id));
+  const r = d.room;
+  const statRow = (label, s) =>
+    '<tr><td class="num">' + fmtNum(s.count) + '</td>' +
+    '<td class="num" title="整局时长 ÷ 击数">' + (s.count ? fmtNum(s.paceInterval) + " ms" : "—") + '</td>' +
+    '<td class="num" title="击数 ÷ 整局时长">' + (s.count ? s.hitsPerSec + " 击/秒" : "—") + '</td>' +
+    '<td class="num" title="相邻两击之差的平均，只反映爆发节奏">' + (s.count ? s.avgInterval + " ms" : "—") + '</td>' +
+    '<td class="num">' + (s.count ? s.minInterval + " ms" : "—") + '</td>' +
+    '<td>' + (s.suspicious ? '<span style="color:var(--red)">疑似连点器（快且匀）</span>'
+                           : '<span class="muted">正常</span>') + '</td></tr>';
+
+  const timeline = [
+    ["创建", r.createdAt],
+    ["开始对局", r.startedAt],
+    ["结束时间", r.endsAt],
+  ].map(x => '<div class="row between" style="border-top:1px solid #201a14;padding:6px 0;font-size:12px">' +
+    '<span class="muted">' + x[0] + '</span><span>' + (x[1] ? esc(fmtTime(x[1])) : "—") + '</span></div>').join("");
+
+  modal("PK 房间 · " + r.code + "（#" + r.id + "）",
+    '<div class="cards" style="grid-template-columns:repeat(3,1fr)">' +
+      '<div class="card" style="padding:12px 14px"><div class="k">状态</div><div class="v" style="font-size:18px">' + PK_STATUS_TXT[r.status] +
+        (r.status === "active" && r.secondsLeft ? ' <span class="muted" style="font-size:12px">剩 ' + r.secondsLeft + 's</span>' : '') + '</div></div>' +
+      '<div class="card" style="padding:12px 14px"><div class="k">比分</div><div class="v gold" style="font-size:20px">' +
+        fmtNum(r.hostHits) + ' : ' + fmtNum(r.guestHits) + '</div></div>' +
+      '<div class="card" style="padding:12px 14px"><div class="k">匹配信号</div><div class="v" style="font-size:14px">' +
+        (r.hasGps ? "有 GPS" : "无 GPS") + ' · ' + r.wifiHashes + ' 个 Wi-Fi' +
+        (r.btName ? '<br>房主蓝牙：' + esc(r.btName) : '') +
+        (r.guestBtName ? '<br>挑战者蓝牙：' + esc(r.guestBtName) : '') + '</div></div>' +
+    '</div>' +
+    '<div style="margin-top:14px;display:flex;gap:24px;flex-wrap:wrap;font-size:13px">' +
+      '<span>房主 <b class="gold">' + esc(r.host || "—") + '</b></span>' +
+      '<span>挑战者 <b class="gold">' + esc(r.guest || "—") + '</b></span>' +
+    '</div>' +
+    '<h2 style="color:var(--gold);font-size:13px;margin:18px 0 8px">双方敲击节奏（服务端 pk_hits 实测）</h2>' +
+    '<table><thead><tr><th>击数</th><th>全程均速</th><th>每秒</th><th>节奏间隔</th><th>最快单击</th><th>判定</th></tr></thead>' +
+    '<tbody>' +
+      '<tr><td class="gold" colspan="0" style="border-bottom:0;padding-bottom:2px;font-size:12px">房主 · ' + esc(r.host || "?") + '</td></tr>' +
+      statRow("host", r.hostStats) +
+      '<tr><td class="gold" colspan="0" style="border-bottom:0;padding-bottom:2px;font-size:12px">挑战者 · ' + esc(r.guest || "?") + '</td></tr>' +
+      statRow("guest", r.guestStats) +
+    '</tbody></table>' +
+    '<h2 style="color:var(--gold);font-size:13px;margin:18px 0 8px">时间线</h2>' + timeline +
+    '<div class="muted" style="font-size:11px;margin-top:10px;line-height:1.7">' +
+      '<b>全程均速</b> = 整局时长 ÷ 击数，和界面上「击/秒」是同一口径 —— 敲得多的这一列一定更小。<br>' +
+      '<b>节奏间隔</b> = 相邻两击之差的平均，只反映爆发节奏：短时间猛敲几十下就停手的人，这一列会很小，别用它比谁快。<br>' +
+      '判定说明：<b>节奏间隔</b>低于 200ms 且波动小于 ±4ms（机器匀速特征）才提示疑似连点器；' +
+      '单击间隔低于 60ms 的敲击在服务端直接丢弃，不计入击数。</div>',
+    (r.status === "waiting" || r.status === "ready" || r.status === "active"
+      ? [{ text: "强制解散", cls: "ghost", fn: () => confirmBox("解散房间 " + r.code,
+            "强制把房间「" + r.code + "」标为已解散，双方客户端会立即退出对局。继续？",
+            async () => {
+              await api("/admin/api/pk/room/close", { method: "POST", json: { roomId: r.id } });
+              toast("已解散"); closeModal(); loadPkRooms();
+            }) }] : []
+    ).concat([{ text: "关闭", cls: "ghost", fn: closeModal }]));
+}
+
+$("#pkFilter").addEventListener("change", () => loadPkRooms().catch(e => toast(e.message, true)));
+$("#btnReloadPk").addEventListener("click", () => loadPkRooms().catch(e => toast(e.message, true)));
+
+
+/* ---------------- 合奏房间 ---------------- */
+let jamTimer = null;
+async function loadJamRooms(){
+  const d = await api("/admin/api/jam/rooms");
+  $("#jamRoomCount").textContent = fmtNum(d.stats.total);
+  $("#jamPlaying").textContent = fmtNum(d.stats.playing);
+  $("#jamIdle").textContent = fmtNum(d.stats.idle);
+  $("#jamMembers").textContent = fmtNum(d.stats.members);
+  const tb = $("#jamBody");
+  tb.innerHTML = "";
+  if (!d.rooms.length){
+    tb.innerHTML = '<tr><td colspan="8" class="muted">还没有合奏房间（客户端创建后会出现在这里）</td></tr>';
+    return;
+  }
+  d.rooms.forEach(r => {
+    const st = r.state === "playing" ? '<span class="tag">演奏中</span>'
+             : r.state === "paused" ? '<span class="tag off">已暂停</span>'
+             : '<span class="tag">待命</span>';
+    const mem = r.members.map(m => esc(m.username) + '<span class="muted"> · 声部' + (m.slot + 1) + '</span>').join('　') || '<span class="muted">—</span>';
+    const src = r.source
+      ? (r.isAudio ? '<span class="tag off">云端</span> ' : '<span class="tag">内置</span> ') + esc(r.source)
+      : '<span class="muted">未选曲</span>';
+    const tr = document.createElement("tr");
+    tr.innerHTML = '<td class="mono muted">#' + r.id + '</td>' +
+      '<td><b class="mono" style="letter-spacing:.14em;color:var(--gold)">' + esc(r.code) + '</b></td>' +
+      '<td>' + st + '</td>' +
+      '<td>' + esc(r.host || "—") + '</td>' +
+      '<td>' + r.memberCount + '/6 · ' + mem + '</td>' +
+      '<td>' + src + '</td>' +
+      '<td class="muted" title="' + esc(fmtTime(r.createdAt)) + '">' + fmtAgo(r.createdAt) + '</td>' +
+      '<td class="right hide-sm"><button class="danger" data-id="' + r.id + '" data-code="' + esc(r.code) + '">解散</button></td>';
+    tb.appendChild(tr);
+  });
+  tb.querySelectorAll("button[data-id]").forEach(b => b.addEventListener("click", () =>
+    confirmBox("解散合奏房间 " + b.dataset.code,
+      "强制解散房间「" + b.dataset.code + "」，房间里的手机下一轮轮询会回到大厅。继续？",
+      async () => {
+        try {
+          await api("/admin/api/jam/room/close", { method: "POST", json: { roomId: Number(b.dataset.id) } });
+          toast("已解散");
+          loadJamRooms();
+        } catch(e) { toast(e.message, true); }
+      })));
+}
+$("#btnReloadJam").addEventListener("click", () => loadJamRooms().catch(e => toast(e.message, true)));
+
+/* ---------------- 审计 ---------------- */
+const EVENT_LABELS = {
+  admin_login: "后台登录",
+  admin_login_fail: "后台登录失败",
+  admin_credentials: "后台改账号密码",
+  admin_password: "后台改密码",
+  apk_scanned: "APK 安全检测",
+  bad_signature: "请求签名错误",
+  create_user: "创建账号",
+  delete_user: "删除账号",
+  user_delete: "删除账号",
+  user_internal: "内部研发标记",
+  user_adjust: "调整功德/金币",
+  user_coins: "单独调整金币",
+  user_devices_purge: "清理离线设备",
+  user_bind: "绑定手机号/密码",
+  issue_otp: "签发验证码",
+  otp_requested: "申请验证码",
+  login_ok: "登录成功",
+  login_fail: "登录失败",
+  logout: "退出登录",
+  renew_ok: "会话续期",
+  renew_fail: "续期失败",
+  renew_device_mismatch: "续期设备不符",
+  replay: "重放请求被拒",
+  reset: "计数归零",
+  reset_conflict: "归零冲突",
+  reset_count: "计数归零",
+  reset_count_cli: "命令行归零计数",
+  reset_count_web: "后台归零计数",
+  revoke_sessions: "注销全部会话",
+  rotate_key: "换发密钥",
+  set_status: "账号状态变更",
+  jam_create: "创建合奏房间",
+  jam_join: "加入合奏房间",
+  jam_leave: "退出合奏房间",
+  jam_play: "合奏开始/暂停",
+  jam_select_audio: "合奏选云端曲目",
+  pk_create: "创建 PK 房间",
+  pk_join: "加入 PK 对战",
+  pk_cancel: "取消 PK 房间",
+  pk_room_close: "后台解散 PK 房间",
+  publish_update: "发布新版本",
+  publish_rejected: "发布被拒",
+  push_update: "推送更新",
+  push_clear: "清除推送"
+};
+function eventLabel(e){ return EVENT_LABELS[e] || e; }
+
+async function loadAudit(){
+  const d = await api("/admin/api/audit?limit=100");
+  const tb = $("#auditBody");
+  tb.innerHTML = "";
+  if (!d.audit.length){ tb.innerHTML = '<tr><td colspan="5" class="muted">还没有记录</td></tr>'; return; }
+  d.audit.forEach(a => {
+    const tr = document.createElement("tr");
+    const cls = /fail|bad|replay|conflict|reject/.test(a.event) ? "off" : "";
+    tr.innerHTML = '<td class="mono">' + esc(fmtTime(a.ts)) + '</td>' +
+      '<td><span class="tag ' + cls + '" title="' + esc(a.event) + '">' + esc(eventLabel(a.event)) + '</span></td>' +
+      '<td>' + esc(a.username || "—") + '</td>' +
+      '<td class="mono muted hide-sm">' + esc(a.ip || "") + '</td>' +
+      '<td class="muted hide-sm">' + esc(a.detail || "") + '</td>';
+    tb.appendChild(tr);
+  });
+}
+
+/* ---------------- 改密码 ---------------- */
+$("#btnPwd").addEventListener("click", () => {
+  modal("修改后台账号与密码",
+    '<label class="f">登录账号（留空则不改）</label><input type="text" id="pwUser" style="width:100%" placeholder="2-32 位字母 / 数字 / 下划线 / 点 / 横线" autocapitalize="none" spellcheck="false">' +
+    '<label class="f">原密码</label><input type="password" id="pwOld" style="width:100%">' +
+    '<label class="f">新密码（至少 8 位）</label><input type="password" id="pwNew" style="width:100%">' +
+    '<label class="f">再输一次</label><input type="password" id="pwNew2" style="width:100%">',
+    [{ text: "保存", cls: "", fn: async () => {
+      if ($("#pwNew").value !== $("#pwNew2").value) return toast("两次输入不一致", true);
+      try {
+        await api("/admin/api/password", { method: "POST", json: {
+          username: $("#pwUser").value.trim(),
+          old: $("#pwOld").value, new: $("#pwNew").value } });
+        toast("账号密码已更新，请重新登录");
+        setTimeout(() => location.reload(), 900);
+      } catch(e) { toast(e.message, true); }
+    } }]);
+});
+
+/* ---------------- 通用弹窗 / 复制 ---------------- */
+function modal(title, html, buttons){
+  $("#modalTitle").textContent = title;
+  $("#modalBody").innerHTML = html;
+  const foot = $("#modalFoot"); foot.innerHTML = "";
+  (buttons || []).forEach(b => {
+    const n = document.createElement("button");
+    n.className = "btn " + (b.cls || ""); n.textContent = b.text;
+    n.onclick = () => b.fn();
+    foot.appendChild(n);
+  });
+  $("#modal").classList.remove("hidden");
+}
+function closeModal(){ $("#modal").classList.add("hidden"); }
+$("#modalClose").addEventListener("click", closeModal);
+$("#modal").addEventListener("click", e => { if (e.target === $("#modal")) closeModal(); });
+
+function confirmBox(title, text, fn){
+  modal(title, '<div style="line-height:1.8">' + esc(text) + '</div>', [
+    { text: "取消", cls: "ghost", fn: closeModal },
+    { text: "确定", cls: "", fn: async () => { try { await fn(); } catch(e) { toast(e.message, true); } } }
+  ]);
+}
+
+function copy(text){
+  if (navigator.clipboard && window.isSecureContext){
+    navigator.clipboard.writeText(text).then(() => toast("已复制"), () => fallbackCopy(text));
+  } else fallbackCopy(text);
+}
+function fallbackCopy(text){
+  const ta = document.createElement("textarea");
+  ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+  document.body.appendChild(ta); ta.select();
+  try { document.execCommand("copy"); toast("已复制"); } catch(e) { toast("复制失败，请手动选中", true); }
+  document.body.removeChild(ta);
+}
+function download(name, text){
+  const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+
+/* ---------------- 启动 / 轮询 ---------------- */
+async function refreshAll(){
+  try {
+    await loadSummary();
+    if (currentTab === "users") await loadUsers();
+    if (currentTab === "release") await loadRelease();
+    if (currentTab === "pk") await loadPkRooms();
+    if (currentTab === "audit") await loadAudit();
+  } catch(e) { /* 未登录时由 api() 切到登录页 */ }
+}
+
+setInterval(() => {
+  if ($("#app").classList.contains("hidden")) return;
+  if (document.hidden) return;
+  if (currentTab === "overview") loadSummary().catch(()=>{});
+  if (currentTab === "users") loadUsers().catch(()=>{});
+}, 15000);
+
+// PK 对局只有 60 秒，房间状态变化快，用更快的节奏刷新
+setInterval(() => {
+  if ($("#app").classList.contains("hidden")) return;
+  if (document.hidden) return;
+  if (currentTab === "pk") loadPkRooms().catch(()=>{});
+}, 5000);
+
+// 合奏房间：成员与播放状态也是秒级变化
+setInterval(() => {
+  if ($("#app").classList.contains("hidden")) return;
+  if (document.hidden) return;
+  if (currentTab === "jam") loadJamRooms().catch(()=>{});
+}, 5000);
+
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
+
+// 首次进入：先试 summary，401 会自动切登录页
+(async () => {
+  try {
+    await loadSummary();
+    showApp();
+  } catch(e) { showLogin(); }
+})();
+
+})();
+
+// 液态玻璃开关：偏好存本地，刷新后保持
+(function () {
+  const KEY = "muyu_glass";
+  const on = localStorage.getItem(KEY) !== "0";
+  document.body.classList.toggle("glass", on);
+  const btn = document.getElementById("btnGlass");
+  const sync = () => {
+    if (!btn) return;
+    btn.textContent = "液态玻璃：" + (document.body.classList.contains("glass") ? "开" : "关");
+  };
+  sync();
+  if (btn) btn.addEventListener("click", () => {
+    const v = !document.body.classList.contains("glass");
+    document.body.classList.toggle("glass", v);
+    localStorage.setItem(KEY, v ? "1" : "0");
+    sync();
+  });
+})();
+</script>
+</body>
+</html>

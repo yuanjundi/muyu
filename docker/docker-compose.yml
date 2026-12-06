@@ -1,0 +1,41 @@
+# 电子木鱼 · 服务端
+#
+#   docker compose up -d --build
+#   docker compose logs -f          # 首次启动会打印随机生成的后台密码
+#
+# 数据都在 ./data 里（配置、数据库、证书、APK、日志），备份直接打包这个目录。
+services:
+  muyu:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: muyu-server:latest
+    container_name: muyu
+    restart: unless-stopped
+
+    ports:
+      - "28443:28443"            # HTTPS 业务口（客户端连这个）
+      # 后台只绑本机，避免把管理页暴露到公网。要在内网另一台电脑看后台，
+      # 改成 "28444:28444" 再用防火墙限制来源。
+      - "127.0.0.1:28444:28444"
+      - "28445:28445"            # MCP 管理通道（自带 Bearer token）
+
+    volumes:
+      - ./data:/data
+
+    environment:
+      TZ: Asia/Shanghai
+      # 证书 CN 和客户端访问用的域名/IP 要对上，否则自签校验会失败
+      MUYU_DOMAIN: "localhost"
+      # 额外允许的访问地址（逗号分隔），例如家里的内网 IP
+      MUYU_EXTRA_HOSTS: ""
+      # 首次启动的后台密码；留空则随机生成并打印在日志里
+      MUYU_ADMIN_PASSWORD: ""
+
+    healthcheck:
+      test: ["CMD", "python3", "-c",
+             "import ssl,urllib.request;ctx=ssl._create_unverified_context();urllib.request.urlopen('https://127.0.0.1:28443/api/v1/health',context=ctx,timeout=4)"]
+      interval: 30s
+      timeout: 6s
+      start_period: 25s
+      retries: 3

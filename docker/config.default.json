@@ -1,0 +1,76 @@
+{
+  "host": "::",
+  "port": 28443,
+  "cert_file": "tls/server.crt",
+  "key_file": "tls/server.key",
+  "db_path": "state/muyu.db",
+  "state_dir": "state",
+  "update": {
+    "dir": "update",
+    "file": "muyu.apk"
+  },
+  "server_name": "muyu",
+  "public_url": "https://localhost:28443",
+  "admin": {
+    "path": "/admin",
+    "session_ttl": 43200,
+    "password_file": "admin.json",
+    "max_upload_bytes": 33554432,
+    "http_host": "0.0.0.0",
+    "http_port": 28444,
+    "unix_socket": "state/admin.sock"
+  },
+  "expect_hosts": [
+    "localhost",
+    "127.0.0.1"
+  ],
+  "tls": {
+    "min_version": "TLSv1.2",
+    "max_validity_days": 4000,
+    "handshake_timeout": 10
+  },
+  "auth": {
+    "mode": "activation"
+  },
+  "sms": {
+    "provider": "mock",
+    "debug": true
+  },
+  "session_ttl_seconds": 31536000,
+  "session_grace_seconds": 2592000,
+  "clock_skew_seconds": 120,
+  "max_body_bytes": 8192,
+  "allow_otp_request_api": false,
+  "rate_limit": {
+    "ip_per_sec": 30,
+    "ip_burst": 60,
+    "auth_per_10min": 12,
+    "sync_per_sec": 50,
+    "sync_burst": 100,
+    "reset_per_hour": 20,
+    "renew_per_hour": 90,
+    "max_concurrent": 64,
+    "max_concurrent_per_ip": 8
+  },
+  "ban": {
+    "max_auth_failures": 8,
+    "window_seconds": 600,
+    "ban_seconds": 1800
+  },
+  "log": {
+    "file": "logs/server.log",
+    "level": "INFO",
+    "max_bytes": 5242880,
+    "backups": 5
+  },
+  "mcp": {
+    "http_host": "0.0.0.0",
+    "http_port": 28445
+  },
+  "security": {
+    "expected_cn": "",
+    "trusted_fingerprints": [],
+    "block_on_signature_mismatch": false,
+    "block_on_high_risk": false
+  }
+}

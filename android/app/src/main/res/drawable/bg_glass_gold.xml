@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  液态玻璃按钮（主操作）：半透明暖金 + 1px 亮边 + 顶部高光。
+  真模糊要 RenderEffect（API 31+）且会拖帧，这里用多层渐变模拟「磨砂玻璃」的观感：
+  底色透出来一点、边缘有一道亮线、上半部有一层反光，按下仍有水波反馈。
+-->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="#33FFFFFF">
+    <item>
+        <layer-list>
+            <item>
+                <shape android:shape="rectangle">
+                    <corners android:radius="26dp" />
+                    <gradient
+                        android:angle="270"
+                        android:startColor="#66F3CE86"
+                        android:centerColor="#3DD8A64F"
+                        android:endColor="#26F0C979" />
+                    <stroke android:width="1dp" android:color="#99FFEBC0" />
+                </shape>
+            </item>
+            <item
+                android:bottom="16dp"
+                android:left="8dp"
+                android:right="8dp"
+                android:top="2dp">
+                <shape android:shape="rectangle">
+                    <corners android:radius="20dp" />
+                    <gradient
+                        android:angle="270"
+                        android:startColor="#73FFFFFF"
+                        android:endColor="#00FFFFFF" />
+                </shape>
+            </item>
+        </layer-list>
+    </item>
+</ripple>

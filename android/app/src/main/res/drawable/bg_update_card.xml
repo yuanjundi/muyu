@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 升级弹窗的卡片底：深檀木色径向渐变 + 一圈极细金线，和主界面同一套禅意配色 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <corners android:radius="22dp" />
+    <gradient
+        android:angle="270"
+        android:endColor="#0B0906"
+        android:startColor="#201A11"
+        android:type="linear" />
+    <stroke
+        android:width="1dp"
+        android:color="#3D2F1C" />
+</shape>

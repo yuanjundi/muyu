@@ -1,0 +1,65 @@
+# ============================================================
+# 绝对不能提交的东西（改之前先想清楚：这些一旦公开就收不回来）
+# ============================================================
+
+# --- 签名私钥：泄露 = 别人能签出「官方」更新包 ---
+android/keystore/
+*.jks
+*.keystore
+*.p12
+android/key.properties
+
+# --- 运行期密钥与数据 ---
+# server/config.json：含短信 AK、生产域名
+# server/admin.json：后台账号密码哈希
+# server/state/：SQLite 库、会话密钥、反馈附件
+# server/tls/：私钥证书
+server/config.json
+server/admin.json
+server/state/
+server/tls/
+server/logs/
+server/update/
+docker/data/
+
+# --- 真实用户/测试账号的激活信息（就是私钥明文） ---
+*.激活信息.txt
+dist/
+
+# --- 针对特定部署写的运维/交付记录（含私有域名、NAS 路径、账号名） ---
+# fpk/：飞牛应用中心专用部署壳（写死了 NAS 路径），已被 docker/ 取代
+fpk/
+docs/部署运维.md
+docs/验收记录.md
+docs/用户手册.md
+
+# --- 运维脚本（一次性对接脚本，硬编码了 MCP Bearer token / 私有路径） ---
+tools/
+
+# ============================================================
+# 构建产物与本地环境
+# ============================================================
+android/.gradle/
+android/build/
+android/app/build/
+android/admin/build/
+android/local.properties
+*.apk
+*.aab
+*.ap_
+.gradle/
+build/
+__pycache__/
+*.py[cod]
+*.so
+
+# ============================================================
+# 编辑器 / 系统
+# ============================================================
+.workbuddy/
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+*.log

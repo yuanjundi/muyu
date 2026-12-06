@@ -1,0 +1,269 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  更新弹窗：深檀木卡片 + 金色主按钮，和主界面同一套视觉语言。
+  下载过程中进度条会在卡片内展开，不另外弹一个系统对话框。
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_update_card"
+    android:orientation="vertical"
+    android:paddingStart="22dp"
+    android:paddingTop="22dp"
+    android:paddingEnd="22dp"
+    android:paddingBottom="18dp">
+
+    <!-- 标题行：图标 + 文案 + 强制角标 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <ImageView
+            android:layout_width="46dp"
+            android:layout_height="46dp"
+            android:background="@drawable/bg_chip"
+            android:contentDescription="应用图标"
+            android:padding="7dp"
+            android:src="@mipmap/ic_launcher" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="13dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/tvUpTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="发现新版本"
+                    android:textColor="#E3B661"
+                    android:textSize="20sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvUpBadge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:background="@drawable/bg_chip"
+                    android:paddingStart="8dp"
+                    android:paddingTop="2dp"
+                    android:paddingEnd="8dp"
+                    android:paddingBottom="2dp"
+                    android:text="强制"
+                    android:textColor="#E28C6A"
+                    android:textSize="10sp"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tvUpSub"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="电子木鱼 · 自动升级"
+                android:textColor="#7E6E58"
+                android:textSize="11sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- 版本对比 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:background="@drawable/bg_update_version"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="14dp"
+        android:paddingTop="11dp"
+        android:paddingEnd="14dp"
+        android:paddingBottom="11dp">
+
+        <TextView
+            android:id="@+id/tvUpFrom"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="1.12.2"
+            android:textColor="#7E6E58"
+            android:textSize="14sp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:layout_marginEnd="10dp"
+            android:text="→"
+            android:textColor="#E3B661"
+            android:textSize="15sp" />
+
+        <TextView
+            android:id="@+id/tvUpTo"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="1.13.1"
+            android:textColor="#F2CE86"
+            android:textSize="19sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvUpSize"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="end"
+            android:text="4.6 MB"
+            android:textColor="#7E6E58"
+            android:textSize="12sp" />
+    </LinearLayout>
+
+    <!-- 管理员留言（没有就隐藏） -->
+    <TextView
+        android:id="@+id/tvUpPushMsg"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:background="@drawable/bg_update_note"
+        android:lineSpacingExtra="3dp"
+        android:paddingStart="13dp"
+        android:paddingTop="9dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="9dp"
+        android:textColor="#D9C39A"
+        android:textSize="13sp"
+        android:visibility="gone" />
+
+    <!-- 更新说明标题 -->
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:letterSpacing="0.12"
+        android:text="更 新 内 容"
+        android:textColor="#8A7658"
+        android:textSize="11sp" />
+
+    <!--
+      更新说明：ScrollView 的 maxHeight 是个假属性（View 没实现），
+      以前写了也没用，说明一长整张卡片就被撑出屏幕、「立即更新」直接被顶到屏幕外。
+      现在高度交给代码按屏幕可用空间算（见 MainActivity.showUpdateDialog），
+      这里只留 id 和滚动条样式。
+    -->
+    <ScrollView
+        android:id="@+id/svUpNotes"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:scrollbars="none">
+
+        <TextView
+            android:id="@+id/tvUpNotes"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:lineSpacingExtra="5dp"
+            android:textColor="#C9BCA8"
+            android:textSize="13sp" />
+    </ScrollView>
+
+    <!-- 下载进度（点「立即更新」后展开） -->
+    <LinearLayout
+        android:id="@+id/llUpProgress"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="正在下载安装包…"
+                android:textColor="#93826C"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/tvUpPct"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="0%"
+                android:textColor="#E3B661"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <ProgressBar
+            android:id="@+id/pbUp"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="4dp"
+            android:layout_marginTop="5dp"
+            android:max="100"
+            android:progress="0"
+            android:progressBackgroundTint="#2A241C"
+            android:progressTint="#E3B661" />
+    </LinearLayout>
+
+    <!-- 底部说明：安装流程 -->
+    <TextView
+        android:id="@+id/tvUpHint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:lineSpacingExtra="2dp"
+        android:text="下载后校验 SHA-256，再交给系统安装器（需要你点一次「安装」）"
+        android:textColor="#6E6250"
+        android:textSize="10sp" />
+
+    <!-- 按钮行 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/btnUpLater"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:background="@drawable/bg_chip"
+            android:gravity="center"
+            android:paddingTop="11dp"
+            android:paddingBottom="11dp"
+            android:text="以后再说"
+            android:textColor="#B5A78F"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/btnUpNow"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:layout_weight="1.35"
+            android:background="@drawable/bg_btn_gold"
+            android:gravity="center"
+            android:paddingTop="11dp"
+            android:paddingBottom="11dp"
+            android:text="立即更新"
+            android:textColor="#16120E"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+</LinearLayout>

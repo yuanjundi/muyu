@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ink">#0B0906</color>
+    <color name="ink2">#17110B</color>
+    <color name="ink3">#241A10</color>
+    <color name="gold">#E3B661</color>
+    <color name="gold_bright">#FFD98A</color>
+    <color name="gold_dim">#8C6B35</color>
+    <color name="cream">#EDE0C8</color>
+    <color name="paper">#F3E9D2</color>
+    <color name="seal">#C0392B</color>
+    <color name="muted">#7A6A55</color>
+</resources>

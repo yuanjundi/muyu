@@ -1,0 +1,66 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+
+// 默认不内置任何服务器地址：开源版由使用者在首次启动时自己填，
+// 打包时可以 -Pmuyu.serverUrl=https://your.domain:28443 指定。
+def serverUrl = project.findProperty('muyu.serverUrl') ?: ''
+def certPin = project.findProperty('muyu.certPin') ?: ''
+
+android {
+    namespace 'com.muyu.admin'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.muyu.admin"
+        minSdk 26
+        targetSdk 34
+        versionCode 9
+        versionName "1.2.4"
+        buildConfigField "String", "DEFAULT_SERVER_URL", "\"${serverUrl}\""
+        buildConfigField "String", "CERT_PIN_SHA256", "\"${certPin}\""
+    }
+
+    signingConfigs {
+        release {
+            storeFile file("../keystore/muyu-release.jks")
+            storePassword project.findProperty('muyu.storePassword') ?: ''
+            keyAlias project.findProperty('muyu.keyAlias') ?: 'muyu'
+            keyPassword project.findProperty('muyu.keyPassword') ?: ''
+            enableV1Signing false
+            enableV2Signing true
+            enableV3Signing true
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            shrinkResources false
+            signingConfig signingConfigs.release
+        }
+        debug {
+            applicationIdSuffix ".debug"
+            versionNameSuffix "-debug"
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = '17'
+        freeCompilerArgs += ['-Xjvm-default=all']
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+}
+
+dependencies {
+    implementation 'androidx.core:core-ktx:1.13.1'
+}

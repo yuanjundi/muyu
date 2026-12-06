@@ -1,0 +1,25 @@
+[Unit]
+Description=Muyu woodfish cloud counter (HTTPS 28443)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=muyu
+Group=muyu
+WorkingDirectory=/opt/muyu
+ExecStart=/usr/bin/python3 /opt/muyu/server/muyu_server.py --config /opt/muyu/config.json
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/muyu
+LimitNOFILE=4096
+UMask=0077
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

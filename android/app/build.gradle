@@ -1,0 +1,87 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+
+// 默认不内置任何服务器地址：开源版由使用者在首次启动时自己填，
+// 打包时可以 -Pmuyu.serverUrl=https://your.domain:28443 指定。
+def serverUrl = project.findProperty('muyu.serverUrl') ?: ''
+def certPin = project.findProperty('muyu.certPin') ?: ''
+
+android {
+    namespace 'com.muyu.woodfish'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.muyu.woodfish"
+        minSdk 26
+        targetSdk 34
+        versionCode 60
+        versionName "3.0.6"
+        buildConfigField "String", "DEFAULT_SERVER_URL", "\"${serverUrl}\""
+        buildConfigField "String", "CERT_PIN_SHA256", "\"${certPin}\""
+    }
+
+    signingConfigs {
+        release {
+            storeFile file("../keystore/muyu-release.jks")
+            storePassword project.findProperty('muyu.storePassword') ?: ''
+            keyAlias project.findProperty('muyu.keyAlias') ?: 'muyu'
+            keyPassword project.findProperty('muyu.keyPassword') ?: ''
+            enableV1Signing false
+            enableV2Signing true
+            enableV3Signing true
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            shrinkResources false
+            signingConfig signingConfigs.release
+            buildConfigField "boolean", "BETA", "false"
+            buildConfigField "boolean", "SHOW_REGISTER", "true"
+        }
+        // 测试版：独立包名（可与正式版共存）、带 -beta 后缀、不接更新通道，
+        // 只手动安装给自己用。注册入口只在这个包里出现。
+        beta {
+            initWith release
+            applicationIdSuffix ".beta"
+            versionNameSuffix "-beta"
+            signingConfig signingConfigs.release
+            buildConfigField "boolean", "BETA", "true"
+            buildConfigField "boolean", "SHOW_REGISTER", "true"
+        }
+        debug {
+            applicationIdSuffix ".debug"
+            versionNameSuffix "-debug"
+            buildConfigField "boolean", "BETA", "false"
+            buildConfigField "boolean", "SHOW_REGISTER", "true"
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = '17'
+        freeCompilerArgs += ['-Xjvm-default=all']
+    }
+
+    buildFeatures {
+        buildConfig true
+        viewBinding false
+    }
+
+    packagingOptions {
+        resources.excludes += ['META-INF/*.kotlin_module']
+    }
+}
+
+dependencies {
+    implementation 'androidx.core:core-ktx:1.13.1'
+    implementation 'androidx.appcompat:appcompat:1.6.1'
+    implementation 'com.google.android.material:material:1.11.0'
+}

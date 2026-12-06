@@ -1,0 +1,429 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  合奏页：所有可变长度的文本都限制成单行 + 省略号，按钮按权重分配宽度，
+  曲库区固定高度、木鱼吃剩余空间 —— 窄屏（18:9、20:9）和宽屏都不会挤爆或把木鱼压没。
+-->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_zen">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp">
+
+        <!-- 顶部：房间码 + 退出 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/tvJamCode"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="合奏房间"
+                android:textColor="#E3B661"
+                android:textSize="17sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/chipJamLeave"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/bg_chip"
+                android:paddingStart="13dp"
+                android:paddingTop="5dp"
+                android:paddingEnd="13dp"
+                android:paddingBottom="5dp"
+                android:text="退出"
+                android:textColor="#EAE0D1"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <!-- 我的声部：单独一行，长文本省略而不是把顶行挤爆 -->
+        <TextView
+            android:id="@+id/tvJamPart"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="#93826C"
+            android:textSize="11sp" />
+
+        <!-- 状态行：人数 · 房主 · 曲目 · 播放状态 -->
+        <TextView
+            android:id="@+id/tvJamStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="3dp"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:textColor="#93826C"
+            android:textSize="11sp" />
+
+        <!-- 房间内木鱼席：显示各自皮肤、声部、入场动效与敲击 -->
+        <!-- 2.3.6 起改成固定六宫格（三列两行）：一格一人，人少时只占前几格 -->
+        <com.muyu.woodfish.ui.RoomStageView
+            android:id="@+id/jamStage"
+            android:layout_width="match_parent"
+            android:layout_height="184dp"
+            android:layout_marginTop="4dp" />
+
+        <!-- 成员与声部（文字详情，木鱼席下面一行） -->
+        <ScrollView
+            android:id="@+id/scrollMembers"
+            android:layout_width="match_parent"
+            android:layout_height="36dp"
+            android:layout_marginTop="4dp"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/llMembers"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+        </ScrollView>
+
+        <!-- 曲库搜索 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <EditText
+                android:id="@+id/etScoreQuery"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:background="@drawable/bg_chip"
+                android:hint="搜索曲名"
+                android:imeOptions="actionSearch"
+                android:maxLines="1"
+                android:paddingStart="12dp"
+                android:paddingTop="8dp"
+                android:paddingEnd="12dp"
+                android:paddingBottom="8dp"
+                android:textColor="#EAE0D1"
+                android:textColorHint="#6B5D4A"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/chipSearch"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/bg_btn_gold"
+                android:paddingStart="16dp"
+                android:paddingTop="8dp"
+                android:paddingEnd="16dp"
+                android:paddingBottom="8dp"
+                android:text="搜 曲"
+                android:textColor="#16120E"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- 曲库结果：固定高度，够放 4~5 行，多了自己滚 -->
+        <ScrollView
+            android:id="@+id/scrollScores"
+            android:layout_width="match_parent"
+            android:layout_height="104dp"
+            android:layout_marginTop="5dp"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/llScores"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+        </ScrollView>
+
+        <!-- 曲目准备：下载云端音频 / 本地解码，进度条走完「开始合奏」才亮 -->
+        <LinearLayout
+            android:id="@+id/llJamPrep"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/tvJamPrepLabel"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="正在把曲目下载到本机…"
+                    android:textColor="#93826C"
+                    android:textSize="10sp" />
+
+                <TextView
+                    android:id="@+id/tvJamPrepPct"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minWidth="34dp"
+                    android:gravity="end"
+                    android:text="0%"
+                    android:textColor="#E3B661"
+                    android:textSize="10sp" />
+            </LinearLayout>
+
+            <ProgressBar
+                android:id="@+id/pbJamPrep"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="3dp"
+                android:layout_marginTop="3dp"
+                android:max="100"
+                android:progress="0"
+                android:progressBackgroundTint="#2A241C"
+                android:progressTint="#E3B661" />
+        </LinearLayout>
+
+        <!-- 木鱼：吃剩下的全部高度，保底由 layout_weight 保证可见 -->
+        <com.muyu.woodfish.ui.WoodfishView
+            android:id="@+id/jamWoodfish"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="4dp"
+            android:layout_weight="1" />
+
+        <!-- 演奏开关：原曲 / 定速 / 混响（每个等宽，文字短，不会换行） -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <CheckBox
+                android:id="@+id/cbJamOriginal"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:buttonTint="#E3B661"
+                android:checked="true"
+                android:gravity="center"
+                android:paddingStart="0dp"
+                android:paddingEnd="0dp"
+                android:text="原曲"
+                android:textColor="#93826C"
+                android:textSize="10sp" />
+
+            <CheckBox
+                android:id="@+id/cbJamFixed"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:buttonTint="#E3B661"
+                android:gravity="center"
+                android:paddingStart="0dp"
+                android:paddingEnd="0dp"
+                android:text="定速"
+                android:textColor="#93826C"
+                android:textSize="10sp" />
+
+            <CheckBox
+                android:id="@+id/cbJamReverb"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:buttonTint="#E3B661"
+                android:checked="true"
+                android:gravity="center"
+                android:paddingStart="0dp"
+                android:paddingEnd="0dp"
+                android:text="混响"
+                android:textColor="#93826C"
+                android:textSize="10sp" />
+        </LinearLayout>
+
+        <!-- 播放控制：两键等宽 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="18dp"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/chipPlay"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:alpha="0.4"
+                android:background="@drawable/bg_btn_gold"
+                android:enabled="false"
+                android:gravity="center"
+                android:paddingTop="11dp"
+                android:paddingBottom="11dp"
+                android:text="开始合奏"
+                android:textColor="#16120E"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/chipStop"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_chip"
+                android:gravity="center"
+                android:paddingTop="10dp"
+                android:paddingBottom="10dp"
+                android:text="停 止"
+                android:textColor="#EAE0D1"
+                android:textSize="13sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- 遮罩层：大厅（创建 / 加入） -->
+    <FrameLayout
+        android:id="@+id/jamOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:alpha="1"
+        android:background="#E60D0B09"
+        android:clickable="true"
+        android:focusable="true"
+        android:visibility="visible">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="30dp">
+
+            <TextView
+                android:id="@+id/tvOverlayTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="木鱼合奏"
+                android:textColor="#E3B661"
+                android:textSize="26sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvOverlayBody"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:gravity="center"
+                android:lineSpacingExtra="6dp"
+                android:text="最多 6 台手机连进同一间房，各领一个声部，\n同步合奏一首曲子。\n\n· 创建房间，把房间码告诉朋友\n· 或输入房间码加入别人的合奏\n· 房主选曲并掌管播放，全员同节奏自动敲击"
+                android:textColor="#EAE0D1"
+                android:textSize="14sp" />
+
+            <TextView
+                android:id="@+id/chipJamCreate"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="26dp"
+                android:background="@drawable/bg_btn_gold"
+                android:paddingStart="30dp"
+                android:paddingTop="10dp"
+                android:paddingEnd="30dp"
+                android:paddingBottom="10dp"
+                android:text="创建合奏房间"
+                android:textColor="#16120E"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/chipJamJoin"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:background="@drawable/bg_chip"
+                android:paddingStart="24dp"
+                android:paddingTop="8dp"
+                android:paddingEnd="24dp"
+                android:paddingBottom="8dp"
+                android:text="输入房间码加入"
+                android:textColor="#EAE0D1"
+                android:textSize="13sp" />
+        </LinearLayout>
+    </FrameLayout>
+
+    <!-- 等候室：房间正在演奏时进来的人在这等，曲子结束自动补位 -->
+    <FrameLayout
+        android:id="@+id/jamWaiting"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#F20D0B09"
+        android:clickable="true"
+        android:focusable="true"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:orientation="vertical"
+            android:padding="28dp">
+
+            <TextView
+                android:id="@+id/tvWaitTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="正在等候"
+                android:textColor="#E3B661"
+                android:textSize="24sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvWaitBody"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:lineSpacingExtra="5dp"
+                android:textColor="#EAE0D1"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/chipWaitLeave"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="22dp"
+                android:background="@drawable/bg_chip"
+                android:paddingStart="22dp"
+                android:paddingTop="8dp"
+                android:paddingEnd="22dp"
+                android:paddingBottom="8dp"
+                android:text="先不排了，退出"
+                android:textColor="#EAE0D1"
+                android:textSize="13sp" />
+        </LinearLayout>
+    </FrameLayout>
+
+    <!-- 开场动画全屏层：房主点开始后，按声部顺序依次入场 + 3 秒大数字倒计时 -->
+    <com.muyu.woodfish.ui.RoomIntroView
+        android:id="@+id/jamIntro"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clickable="true"
+        android:focusable="true"
+        android:visibility="gone" />
+</FrameLayout>

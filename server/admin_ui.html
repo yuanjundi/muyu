@@ -285,7 +285,14 @@ body.glass nav button.on{
         <button class="btn" id="cliBuild">生成安装包</button>
         <button class="btn ghost" id="cliBuildRaw" style="margin-left:8px">只要通用版</button>
       </div>
-      <div class="muted" style="font-size:12px;margin-top:10px" id="cliHint">检查模板…</div>
+        <div class="muted" style="font-size:12px;margin-top:10px" id="cliHint">检查模板…</div>
+        <div class="row" style="margin-top:10px">
+          <button class="btn ghost" id="cliAdminApk">下载手机端后台 APK</button>
+        </div>
+        <div class="muted" style="font-size:12px;margin-top:6px">
+          手机端管理后台（装完在登录页填本服务器的地址，用后台账号登录）。
+          看不到按钮说明服务端没带 admin.apk。
+        </div>
 
       <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line,#e5e7eb)">
         <div style="font-weight:600;margin-bottom:6px">安卓编译模块</div>
@@ -1067,6 +1074,12 @@ async function loadClientInfo(){
     }
     hint += d.ready ? " 模板：" + (d.size / 1048576).toFixed(1) + " MB" : " 服务端缺少 APK 模板。";
     $("#cliHint").textContent = hint;
+    const hasAdmin = !!d.adminApkReady;
+    $("#cliAdminApk").style.display = hasAdmin ? "" : "none";
+    if (hasAdmin) {
+      $("#cliAdminApk").textContent = "下载手机端后台 APK（"
+        + (d.adminApkSize / 1048576).toFixed(1) + " MB）";
+    }
   } catch(e) { $("#cliHint").textContent = "加载失败：" + e.message; }
 }
 
@@ -1090,6 +1103,10 @@ function cliDownload(mode){
 
 $("#cliBuild").addEventListener("click", () => cliDownload("auto"));
 $("#cliBuildRaw").addEventListener("click", () => cliDownload("universal"));
+$("#cliAdminApk").addEventListener("click", () => {
+  $("#cliHint").textContent = "开始下载手机端后台 APK…";
+  window.location.href = "/admin/api/client/admin-apk";
+});
 
 /* ---------------- 安卓编译模块 ---------------- */
 

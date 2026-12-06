@@ -1290,6 +1290,7 @@ ROUTES = {
     ("POST", "/admin/api/settings"): admin_web.api_settings,
     ("POST", "/admin/api/settings/test-sms"): admin_web.api_settings_test_sms,
     ("GET", "/admin/api/client/info"): admin_web.api_client_info,
+    ("GET", "/admin/api/client/admin-apk"): admin_web.api_client_admin_apk,
     ("GET", "/admin/api/builder/info"): admin_web.api_builder_info,
     ("POST", "/admin/api/builder/remove"): admin_web.api_builder_remove,
     ("GET", "/admin/api/client/download"): admin_web.api_client_download,

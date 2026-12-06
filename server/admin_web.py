@@ -536,9 +536,21 @@ def api_client_info(h, body: bytes) -> None:
     base = str(h.app.cfg.get("public_url") or "").strip()
     state_dir = h.app.cfg["state_dir"]
     h._ok(ready=client_pack.apk_ready(), size=client_pack.apk_size(),
+          adminApkReady=client_pack.admin_apk_ready(),
+          adminApkSize=client_pack.admin_apk_size(),
           baseUrl=base, authMode=auth_mode.mode(h.app),
           builder=client_pack.builder_status(state_dir),
           module=builder_local.status(state_dir))
+
+
+def api_client_admin_apk(h, body: bytes) -> None:
+    """下载手机端管理后台 APK（通用包，装完在登录页填服务器地址）。"""
+    _authorize(h)
+    import client_pack
+    path = client_pack.ADMIN_APK_PATH
+    if not client_pack.admin_apk_ready():
+        raise AdminError(404, "NO_ADMIN_APK", "服务端没有手机端后台 APK（server/apk/admin.apk）")
+    h._send_file(path, "application/vnd.android.package-archive", "muyu-admin.apk")
 
 
 def api_client_download(h, body: bytes) -> None:

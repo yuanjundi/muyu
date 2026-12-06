@@ -22,7 +22,10 @@ import urllib.request
 import zipfile
 
 APK_NAME = "muyu.apk"
-APK_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "apk", APK_NAME)
+ADMIN_APK_NAME = "admin.apk"
+_APK_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "apk")
+APK_PATH = os.path.join(_APK_DIR, APK_NAME)
+ADMIN_APK_PATH = os.path.join(_APK_DIR, ADMIN_APK_NAME)
 
 BUILDER_URL = (os.environ.get("MUYU_BUILDER_URL") or "").rstrip("/")
 BUILDER_PROBE_TIMEOUT = 2.0
@@ -39,6 +42,20 @@ def apk_ready() -> bool:
 def apk_size() -> int:
     try:
         return os.path.getsize(APK_PATH)
+    except OSError:
+        return 0
+
+
+def admin_apk_ready() -> bool:
+    try:
+        return os.path.isfile(ADMIN_APK_PATH) and os.path.getsize(ADMIN_APK_PATH) > 100 * 1024
+    except OSError:
+        return False
+
+
+def admin_apk_size() -> int:
+    try:
+        return os.path.getsize(ADMIN_APK_PATH)
     except OSError:
         return 0
 

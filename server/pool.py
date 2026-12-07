@@ -44,7 +44,7 @@ def source_id(app) -> str:
     return (re.sub(r"[^A-Za-z0-9._-]", "", raw)[:64] or "open")
 
 
-def forward_contribution(app, username: str, merit: int, live_taps: int) -> None:
+def forward_contribution(app, username: str, merit: int, live_taps: int, ip: str = "") -> None:
     """把一条池记录转发总服务端；失败只记日志，不影响本地请求。
 
     只有后台管理员勾选“允许上传”时才转发；未勾选绝不外发。
@@ -60,8 +60,11 @@ def forward_contribution(app, username: str, merit: int, live_taps: int) -> None
 
     def _run():
         try:
+            from geo import province_for
+            province = province_for(ip)
             data = json.dumps({"source": source, "username": str(username)[:32],
-                               "merit": int(merit), "liveTaps": int(live_taps)},
+                               "merit": int(merit), "liveTaps": int(live_taps),
+                               "province": province},
                               ensure_ascii=False).encode("utf-8")
             req = urllib.request.Request(url, data=data, method="POST")
             req.add_header("Content-Type", "application/json")

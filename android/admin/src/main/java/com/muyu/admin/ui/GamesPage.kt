@@ -284,7 +284,8 @@ class GamesPage(act: MainActivity) : BasePage(act) {
                     val c = Ui.card(act)
                     c.addView(Ui.tv(act, m.optString("username"), 14f, Ui.GOLD, bold = true))
                     c.addView(Ui.tv(act,
-                        "来源 ${m.optString("source")} · 功德 ${m.optLong("merit")} · 最近 5 分钟 ${m.optLong("liveTaps")}",
+                        "来源 ${m.optString("source")} · 属地 ${m.optString("province").ifBlank { "—" }} · " +
+                                "功德 ${m.optLong("merit")} · 最近 5 分钟 ${m.optLong("liveTaps")}",
                         11f, Ui.MUTED))
                     box.addView(c)
                 }

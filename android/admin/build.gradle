@@ -22,8 +22,8 @@ android {
         applicationId "com.muyu.admin"
         minSdk 26
         targetSdk 34
-        versionCode custom ? 13 : 11
-        versionName custom ? "1.2.8" : "1.2.6"
+        versionCode custom ? 14 : 11
+        versionName custom ? "1.2.9" : "1.2.6"
         buildConfigField "String", "DEFAULT_SERVER_URL", "\"${serverUrl}\""
         buildConfigField "String", "CERT_PIN_SHA256", "\"${certPin}\""
         buildConfigField "boolean", "LOCK_SERVER", "${lockServer}"

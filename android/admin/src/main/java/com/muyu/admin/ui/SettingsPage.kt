@@ -54,7 +54,7 @@ class SettingsPage(act: MainActivity) : BasePage(act) {
         // ---- 全网匹配池 ----
         body.addView(Ui.section(act, "全网匹配池"))
         val pc = Ui.card(act)
-        pc.addView(Ui.label(act, "只上传用户名与历史功德，用户可在客户端撤销同意"))
+        pc.addView(Ui.label(act, "上传用户名、历史功德、最近 5 分钟敲击和 IP 归属省份；不上传 GPS/Wi-Fi/蓝牙"))
         poolUpload = CheckBox(act).apply { text = "允许客户端上传至匹配池" }
         poolAccept = CheckBox(act).apply { text = "接收其它部署上传的数据" }
         pc.addView(poolUpload)

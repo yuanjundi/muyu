@@ -724,6 +724,7 @@ def api_pool(h, body: bytes) -> None:
     members = h.app.store.pool_admin_members(limit, offset)
     for m in members:
         m["source"] = "local"
+        m["province"] = "—"
     st["members"] = members
     h._ok(**st)
 

@@ -239,9 +239,10 @@ body.glass nav button.on{
     <div class="panel">
       <h2>全网匹配池</h2>
       <div class="muted" style="font-size:12px;margin-bottom:10px">
-        勾选后，客户端会在用户本人同意的前提下上传<b>用户名</b>与<b>历史功德</b>两项数据，
-        用于扩大匹配池、提高匹配人数与速度。不上传手机号、编号、设备信息或敲击明细；
-        用户可随时在客户端撤销同意。服务端功德值以本地计数为准，客户端改不了。
+        勾选后，客户端会在用户本人同意的前提下上传<b>用户名、历史功德、最近 5 分钟敲击次数</b>，
+        以及根据请求 IP 解析出的<b>省份</b>，用于扩大匹配池、显示对手属地。
+        不上传 GPS、Wi-Fi、蓝牙、手机号、编号、设备指纹或逐次敲击明细；
+        用户可随时在客户端撤销同意。功德与实时敲击以服务端计数为准。
       </div>
       <label class="f" style="display:flex;align-items:center;gap:8px;cursor:pointer">
         <input type="checkbox" id="poolUpload"> 允许客户端上传至匹配池

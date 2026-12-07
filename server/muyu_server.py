@@ -1145,7 +1145,7 @@ def api_pool_contribute(h: Handler, body: bytes) -> None:
     live = h.app.store.pool_recent_taps(uid, 300)
     h.app.store.pool_upsert(user["username"], count, live)
     # 开源部署同时把这份数据转发给总服务端；失败不影响本地返回
-    pool.forward_contribution(h.app, user["username"], count, live)
+    pool.forward_contribution(h.app, user["username"], count, live, h._client_ip())
     st = pool.settings(h.app)
     h._ok(merit=count, liveTaps=live, members=st["members"])
 

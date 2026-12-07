@@ -62,9 +62,10 @@ object Cfg {
 
     /** 是否自愿参与全网匹配池；只上传用户名、历史功德、最近 5 分钟敲击次数。 */
     var poolOptIn: Boolean
-        // 自己的签名包 POOL_AUTO=true：默认就加入；通用包默认 false，等用户勾选
-        get() = sp.getBoolean("pool_opt_in", com.muyu.woodfish.BuildConfig.POOL_AUTO)
-        set(value) = sp.edit().putBoolean("pool_opt_in", value).apply()
+        // 客户端不再提供勾选：是否真正上传由服务端后台开关决定；
+        // 客户端这边始终视为“已同意”，服务端未开启时接口不会接收。
+        get() = true
+        set(_) { /* 旧版本残留的 false 不再影响 */ }
 
     /** 液态玻璃按钮：设置里可关，关掉就是原来的实心金/描边胶囊。 */
     var glassUi: Boolean

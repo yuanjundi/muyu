@@ -8,7 +8,6 @@ import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
 import android.view.View
-import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -104,14 +103,10 @@ class ProfileActivity : AppCompatActivity() {
         root.addView(identity)
 
         val poolCard = card()
-        val poolSwitch = CheckBox(this).apply {
-            text = "参与全网匹配池（可随时撤销）"
-            setTextColor(Color.parseColor("#EDE0C8"))
-            textSize = 14f
-            isChecked = Cfg.poolOptIn
-        }
-        poolCard.addView(poolSwitch)
-        poolCard.addView(text("只上传：用户名 · 历史功德 · 最近 5 分钟敲击次数。不上传 GPS / Wi-Fi / 蓝牙 / 手机号。",
+        // 参与与否由服务端后台开关控制；任何客户端都不再提供勾选入口。
+        poolCard.addView(text("全网匹配池（由服务端开关控制）", 14f, "#EDE0C8", true))
+        poolCard.addView(text("默认参与；只上传用户名 · 历史功德 · 最近 5 分钟敲击次数 · IP 归属省份。" +
+                "不上传 GPS / Wi-Fi / 蓝牙 / 手机号。",
             11f, "#9B8564").apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
@@ -123,20 +118,6 @@ class ProfileActivity : AppCompatActivity() {
             ).also { it.topMargin = dp(6f) }
         }
         poolCard.addView(tvPoolStat)
-        poolSwitch.setOnCheckedChangeListener { _, on ->
-            if (on && !Cfg.poolOptIn) {
-                Cfg.poolOptIn = true
-                toast("已同意，正在加入匹配池…")
-                syncPool()
-            } else if (!on && Cfg.poolOptIn) {
-                Cfg.poolOptIn = false
-                toast("已退出匹配池并删除池内记录")
-                Thread { runCatching {
-                    val s = session; val k = key
-                    if (s != null && k != null) Api.poolLeave(s, k)
-                } }.start()
-            }
-        }
         root.addView(poolCard)
         loadPoolStat()
 

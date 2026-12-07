@@ -30,6 +30,7 @@ MAX_IMAGES = 3
 MAX_IMAGE_BYTES = 2 * 1024 * 1024
 MAX_VIDEO_BYTES = 12 * 1024 * 1024
 MAX_PER_HOUR = 5
+MAX_PER_DAY = 100                    # 匿名转发：全站每日上限，防分布式刷盘
 BODY_CAP = 20 * 1024 * 1024          # 与 muyu_server 的 limit 对应
 
 _SUBMIT_LOG: dict[int, list] = {}
@@ -180,6 +181,8 @@ def submit(h, body: bytes, relay: bool = False) -> None:
         app = h.app
         if not _relay_allow(h._client_ip()):
             raise FeedbackError(429, "RATE_LIMITED", "提交过于频繁，请稍后再试")
+        if app.store.feedback_count_since(86400) >= MAX_PER_DAY:
+            raise FeedbackError(429, "DAILY_LIMIT", "今日反馈量已达上限，请明天再试")
         uid = 0
         user = {"username": ""}
     else:

@@ -1017,6 +1017,12 @@ class Store(PKStoreMixin, ShopStoreMixin):
         return int(cur.rowcount or 0)
 
     # ---- 意见反馈 ----
+    def feedback_count_since(self, seconds: int) -> int:
+        row = self._conn().execute(
+            "SELECT COUNT(*) AS n FROM feedback WHERE created_at>=?",
+            (int(time.time()) - max(1, int(seconds)),)).fetchone()
+        return int(row["n"])
+
     def add_feedback(self, uid: int, username: str, text: str, images: str = "",
                      videos: str = "", ip: str = "", app_ver: str = "") -> int:
         conn = self._conn()

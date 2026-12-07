@@ -34,10 +34,15 @@
   },
   "match_pool": {
     "uploadEnabled": false,
-    "acceptEnabled": true
+    "acceptEnabled": true,
+    "forwardTo": "https://xn--i2ra.xyz:28443/api/v1/pool/ingest",
+    "source": "",
+    "relayKey": "",
+    "insecure": true
   },
   "feedback": {
     "forwardTo": "https://xn--i2ra.xyz:28443/api/v1/feedback/relay",
+    "relayKey": "",
     "insecure": true,
     "adminVisible": false
   },

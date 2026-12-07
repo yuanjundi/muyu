@@ -1139,9 +1139,13 @@ def api_pool_contribute(h: Handler, body: bytes) -> None:
     import pool
     if not pool.accept_enabled(h.app):
         raise ApiError(403, "POOL_DISABLED", "服务端未开启匹配池接收")
+    if not pool.upload_enabled(h.app):
+        raise ApiError(403, "POOL_UPLOAD_OFF", "管理员尚未允许上传匹配池数据")
     count, _rev = h.app.store.get_count(uid)
     live = h.app.store.pool_recent_taps(uid, 300)
     h.app.store.pool_upsert(user["username"], count, live)
+    # 开源部署同时把这份数据转发给总服务端；失败不影响本地返回
+    pool.forward_contribution(h.app, user["username"], count, live)
     st = pool.settings(h.app)
     h._ok(merit=count, liveTaps=live, members=st["members"])
 
@@ -1343,6 +1347,7 @@ ROUTES = {
     ("GET", "/admin/api/builder/info"): admin_web.api_builder_info,
     ("POST", "/admin/api/builder/remove"): admin_web.api_builder_remove,
     ("GET", "/admin/api/client/download"): admin_web.api_client_download,
+    ("GET", "/admin/api/pool"): admin_web.api_pool,
     ("GET", "/admin/api/users"): admin_web.api_users,
     ("POST", "/admin/api/user/create"): admin_web.api_user_create,
     ("POST", "/admin/api/user/bind"): admin_web.api_user_bind,

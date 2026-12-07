@@ -412,6 +412,7 @@ MOBILE_API = {
 
     # ---- 特殊测试号 + MFA 码（联调查看用，需后台令牌）----
     ("GET", "special"): special_login_list,
+    ("GET", "pool"): wrap(admin_web.api_pool),
 
     # ---- 部署设置：登录方式 + 短信 AK（与电脑后台同一个实现）----
     ("GET", "settings"): wrap(admin_web.api_settings),

@@ -706,6 +706,28 @@ def api_security(h, body: bytes) -> None:
 # 用户
 # --------------------------------------------------------------------------
 
+def api_pool(h, body: bytes) -> None:
+    """本部署的匹配池只读视图。"""
+    _authorize(h)
+    import pool as pool_mod
+    q = _query(h)
+    try:
+        limit = max(1, min(int(q.get("limit") or 200), 1000))
+    except ValueError:
+        limit = 200
+    try:
+        offset = max(0, int(q.get("offset") or 0))
+    except ValueError:
+        offset = 0
+    st = pool_mod.settings(h.app)
+    st["memberCount"] = int(st.pop("members", 0))
+    members = h.app.store.pool_admin_members(limit, offset)
+    for m in members:
+        m["source"] = "local"
+    st["members"] = members
+    h._ok(**st)
+
+
 def api_users(h, body: bytes) -> None:
     _authorize(h)
     now = int(time.time())

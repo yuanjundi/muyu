@@ -384,6 +384,15 @@ class Store(PKStoreMixin, ShopStoreMixin):
         ).fetchone()
         return int(row["n"]), int(row["total"]), int(row["live"])
 
+    def pool_admin_members(self, limit: int = 200, offset: int = 0) -> list[dict]:
+        rows = self._conn().execute(
+            "SELECT username, merit, live_taps, updated_at FROM match_pool "
+            "ORDER BY live_taps DESC, merit DESC LIMIT ? OFFSET ?",
+            (max(1, min(int(limit), 1000)), max(0, int(offset)))).fetchall()
+        return [{"username": r["username"], "merit": int(r["merit"]),
+                 "liveTaps": int(r["live_taps"]),
+                 "updatedAt": int(r["updated_at"])} for r in rows]
+
     def pool_members(self, limit: int = 200) -> list[dict]:
         """给匹配用：只回用户名 + 历史功德 + 实时敲击次数。"""
         rows = self._conn().execute(

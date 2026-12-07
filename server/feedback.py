@@ -160,6 +160,14 @@ def _forward(app, h, body: bytes) -> None:
     req.add_header("X-Muyu-Relay", "1")
     req.add_header("X-Muyu-App", str(h.headers.get("X-Muyu-App", ""))[:32])
     try:
+        from pool import source_id
+        req.add_header("X-Muyu-Source", source_id(app))
+    except Exception:
+        req.add_header("X-Muyu-Source", "open")
+    relay_key = str(_feedback_cfg(app).get("relayKey") or "").strip()
+    if relay_key:
+        req.add_header("X-Muyu-Relay-Key", relay_key)
+    try:
         with urllib.request.urlopen(req, timeout=20, context=ctx) as resp:
             raw = resp.read()
             out = json.loads(raw or b"{}")

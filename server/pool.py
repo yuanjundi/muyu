@@ -7,7 +7,12 @@
 """
 from __future__ import annotations
 
+import hashlib
 import json
+import re
+import ssl
+import threading
+import urllib.request
 
 KEY = "match_pool"
 
@@ -27,6 +32,50 @@ def settings(app) -> dict:
         "totalMerit": total,
         "totalLiveTaps": live,
     }
+
+
+def source_id(app) -> str:
+    """开源部署的唯一来源标识；同名用户在不同部署之间不会互相覆盖。"""
+    c = _cfg(app)
+    raw = str(c.get("source") or "").strip()
+    if not raw:
+        base = str(app.cfg.get("public_url") or app.cfg.get("server_name") or "open")
+        raw = "docker-" + hashlib.sha256(base.encode("utf-8")).hexdigest()[:10]
+    return (re.sub(r"[^A-Za-z0-9._-]", "", raw)[:64] or "open")
+
+
+def forward_contribution(app, username: str, merit: int, live_taps: int) -> None:
+    """把一条池记录转发总服务端；失败只记日志，不影响本地请求。
+
+    只有后台管理员勾选“允许上传”时才转发；未勾选绝不外发。
+    """
+    if not upload_enabled(app):
+        return
+    c = _cfg(app)
+    url = str(c.get("forwardTo") or "").strip()
+    if not url:
+        return
+    source = source_id(app)
+    key = str(c.get("relayKey") or "").strip()
+
+    def _run():
+        try:
+            data = json.dumps({"source": source, "username": str(username)[:32],
+                               "merit": int(merit), "liveTaps": int(live_taps)},
+                              ensure_ascii=False).encode("utf-8")
+            req = urllib.request.Request(url, data=data, method="POST")
+            req.add_header("Content-Type", "application/json")
+            req.add_header("X-Muyu-Source", source)
+            if key:
+                req.add_header("X-Muyu-Relay-Key", key)
+            ctx = ssl._create_unverified_context() if bool(c.get("insecure", True)) \
+                else ssl.create_default_context()
+            with urllib.request.urlopen(req, timeout=5, context=ctx) as resp:
+                resp.read(2048)
+        except Exception as exc:
+            app.logger.warning("pool forward failed: %s", str(exc)[:160])
+
+    threading.Thread(target=_run, name="pool-forward", daemon=True).start()
 
 
 def upload_enabled(app) -> bool:

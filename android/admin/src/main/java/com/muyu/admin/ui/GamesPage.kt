@@ -11,7 +11,7 @@ import org.json.JSONObject
 /** 对局：PK 房间（含双方节奏统计、强制解散）与合奏房间。 */
 class GamesPage(act: MainActivity) : BasePage(act) {
 
-    private var tab = 0                     // 0 = PK，1 = 合奏
+    private var tab = 0                     // 0 = PK，1 = 合奏，2 = 匹配池
     private lateinit var tabBar: LinearLayout
     private lateinit var box: LinearLayout
     private var pkStatus = "all"
@@ -21,17 +21,25 @@ class GamesPage(act: MainActivity) : BasePage(act) {
         tabBar = Ui.row(act)
         val b1 = Ui.chip(act, "PK 对战", tab == 0)
         val b2 = Ui.chip(act, "合奏房间", tab == 1)
+        val b3 = Ui.chip(act, "匹配池", tab == 2)
         b1.setOnClickListener { tab = 0; refresh() }
         b2.setOnClickListener { tab = 1; refresh() }
+        b3.setOnClickListener { tab = 2; refresh() }
         tabBar.addView(b1)
         tabBar.addView(Ui.hgap(act, 8f))
         tabBar.addView(b2)
+        tabBar.addView(Ui.hgap(act, 8f))
+        tabBar.addView(b3)
         body.addView(tabBar)
 
         box = Ui.row(act, vertical = true)
         box.setPadding(0, Ui.dp(act, 10f), 0, 0)
         body.addView(box)
-        if (tab == 0) loadPk() else loadJam()
+        when (tab) {
+            0 -> loadPk()
+            1 -> loadJam()
+            else -> loadPool()
+        }
     }
 
     // ---------------- PK ----------------
@@ -246,6 +254,43 @@ class GamesPage(act: MainActivity) : BasePage(act) {
     }
 
     // ---------------- 合奏 ----------------
+
+    // ---------------- 匹配池（总服务端汇总） ----------------
+
+    private fun loadPool() {
+        box.removeAllViews()
+        val stat = Ui.card(act)
+        val tvStat = Ui.tv(act, "加载中…", 13f, Ui.TEXT)
+        stat.addView(tvStat)
+        stat.addView(Ui.tv(act, "只含来源、用户名、历史功德、最近 5 分钟敲击数", 11f, Ui.MUTED)
+            .apply { setPadding(0, Ui.dp(act, 6f), 0, 0) })
+        box.addView(stat)
+
+        act.run({ act.api().get("/mapi/pool?limit=500") }) { r ->
+            r.onSuccess { d ->
+                val n = d.optInt("memberCount")
+                val total = d.optLong("totalMerit")
+                val live = d.optLong("totalLiveTaps")
+                tvStat.text = "池内 $n 人 · 功德 $total · 最近 5 分钟 $live 次"
+                val arr = d.optJSONArray("members") ?: JSONArray()
+                if (arr.length() == 0) {
+                    box.addView(Ui.tv(act, "还没有开源端上报数据。", 12f, Ui.MUTED)
+                        .apply { setPadding(0, Ui.dp(act, 12f), 0, 0) })
+                    return@onSuccess
+                }
+                box.addView(Ui.section(act, "明细"))
+                for (i in 0 until arr.length()) {
+                    val m = arr.optJSONObject(i) ?: continue
+                    val c = Ui.card(act)
+                    c.addView(Ui.tv(act, m.optString("username"), 14f, Ui.GOLD, bold = true))
+                    c.addView(Ui.tv(act,
+                        "来源 ${m.optString("source")} · 功德 ${m.optLong("merit")} · 最近 5 分钟 ${m.optLong("liveTaps")}",
+                        11f, Ui.MUTED))
+                    box.addView(c)
+                }
+            }.onFailure { e -> tvStat.text = (e as? ApiException)?.message ?: "读取失败" }
+        }
+    }
 
     private fun loadJam() {
         box.removeAllViews()

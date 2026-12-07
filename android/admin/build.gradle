@@ -11,6 +11,8 @@ def certPin = project.findProperty('muyu.certPin') ?: ''
 def lockServer = (project.findProperty('muyu.lockServer') ?: 'false').toString().toLowerCase() == 'true'
 // personal（默认）= 自己的签名；universal = 通用包签名
 def signingName = (project.findProperty('muyu.signing') ?: 'personal').toString().toLowerCase()
+// custom=true：NAS 定制版，隐藏“设置/客户端编译”，保留 MFA/反馈/更新
+def custom = (project.findProperty('muyu.custom') ?: 'false').toString().toLowerCase() == 'true'
 
 android {
     namespace 'com.muyu.admin'
@@ -20,11 +22,12 @@ android {
         applicationId "com.muyu.admin"
         minSdk 26
         targetSdk 34
-        versionCode 11
-        versionName "1.2.6"
+        versionCode custom ? 12 : 11
+        versionName custom ? "1.2.7" : "1.2.6"
         buildConfigField "String", "DEFAULT_SERVER_URL", "\"${serverUrl}\""
         buildConfigField "String", "CERT_PIN_SHA256", "\"${certPin}\""
         buildConfigField "boolean", "LOCK_SERVER", "${lockServer}"
+        buildConfigField "boolean", "CUSTOM", "${custom}"
     }
 
     signingConfigs {

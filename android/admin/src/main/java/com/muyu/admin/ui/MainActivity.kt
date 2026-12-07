@@ -27,7 +27,11 @@ class MainActivity : Activity() {
     private lateinit var tvUser: TextView
     private var current = -1
     private val pages = arrayOfNulls<BasePage>(7)
-    private val titles = arrayOf("概览", "用户", "对局", "发布", "反馈", "设置", "更多")
+    // 定制版没有“设置/客户端编译”，页签少一个；通用版保持原样。
+    private val titles = if (com.muyu.admin.BuildConfig.CUSTOM)
+        arrayOf("概览", "用户", "对局", "发布", "反馈", "更多")
+    else
+        arrayOf("概览", "用户", "对局", "发布", "反馈", "设置", "更多")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -108,7 +112,7 @@ class MainActivity : Activity() {
             2 -> GamesPage(this)
             3 -> ReleasePage(this)
             4 -> FeedbackPage(this)
-            5 -> SettingsPage(this)
+            5 -> if (com.muyu.admin.BuildConfig.CUSTOM) MorePage(this) else SettingsPage(this)
             else -> MorePage(this)
         }
         pages[index] = page

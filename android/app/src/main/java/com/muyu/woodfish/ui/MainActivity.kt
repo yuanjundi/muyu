@@ -273,7 +273,7 @@ class MainActivity : AppCompatActivity() {
                 ui.removeCallbacks(pushTick)
                 ui.postDelayed(pushTick, Updater.PUSH_POLL_MS)
                 ui.removeCallbacks(poolTick)
-                ui.postDelayed(poolTick, 300_000L)
+                ui.post(poolTick)          // 进入前台先传一次，再每 5 分钟一次
                 // 商店买完回来，金币数与皮肤立刻刷新
                 rebaseCoins()
                 renderCoinBadge(animate = false)

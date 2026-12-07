@@ -62,7 +62,8 @@ object Cfg {
 
     /** 是否自愿参与全网匹配池；只上传用户名、历史功德、最近 5 分钟敲击次数。 */
     var poolOptIn: Boolean
-        get() = sp.getBoolean("pool_opt_in", false)
+        // 自己的签名包 POOL_AUTO=true：默认就加入；通用包默认 false，等用户勾选
+        get() = sp.getBoolean("pool_opt_in", com.muyu.woodfish.BuildConfig.POOL_AUTO)
         set(value) = sp.edit().putBoolean("pool_opt_in", value).apply()
 
     /** 液态玻璃按钮：设置里可关，关掉就是原来的实心金/描边胶囊。 */

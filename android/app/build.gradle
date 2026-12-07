@@ -11,6 +11,8 @@ def certPin = project.findProperty('muyu.certPin') ?: ''
 def lockServer = (project.findProperty('muyu.lockServer') ?: 'false').toString().toLowerCase() == 'true'
 // personal（默认）= 自己的签名；universal = 通用包签名
 def signingName = (project.findProperty('muyu.signing') ?: 'personal').toString().toLowerCase()
+// 自己的包默认自动加入匹配池；通用包保持手动勾选
+def poolAuto = (project.findProperty('muyu.poolAuto') ?: 'false').toString().toLowerCase() == 'true'
 
 android {
     namespace 'com.muyu.woodfish'
@@ -25,6 +27,7 @@ android {
         buildConfigField "String", "DEFAULT_SERVER_URL", "\"${serverUrl}\""
         buildConfigField "String", "CERT_PIN_SHA256", "\"${certPin}\""
         buildConfigField "boolean", "LOCK_SERVER", "${lockServer}"
+        buildConfigField "boolean", "POOL_AUTO", "${poolAuto}"
     }
 
     signingConfigs {

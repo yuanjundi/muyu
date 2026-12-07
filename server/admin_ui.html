@@ -237,6 +237,23 @@ body.glass nav button.on{
     </div>
 
     <div class="panel">
+      <h2>全网匹配池</h2>
+      <div class="muted" style="font-size:12px;margin-bottom:10px">
+        勾选后，客户端会在用户本人同意的前提下上传<b>用户名</b>与<b>历史功德</b>两项数据，
+        用于扩大匹配池、提高匹配人数与速度。不上传手机号、编号、设备信息或敲击明细；
+        用户可随时在客户端撤销同意。服务端功德值以本地计数为准，客户端改不了。
+      </div>
+      <label class="f" style="display:flex;align-items:center;gap:8px;cursor:pointer">
+        <input type="checkbox" id="poolUpload"> 允许客户端上传至匹配池
+      </label>
+      <label class="f" style="display:flex;align-items:center;gap:8px;cursor:pointer;margin-top:8px">
+        <input type="checkbox" id="poolAccept"> 接收其它部署上传的数据
+      </label>
+      <div class="muted" style="font-size:12px;margin-top:8px" id="poolStat">加载中…</div>
+      <button class="btn ghost" style="margin-top:10px" id="poolSave">保存匹配池设置</button>
+    </div>
+
+    <div class="panel">
       <h2>阿里云短信（号码认证服务 PNVS）</h2>
       <div class="muted" style="font-size:12px;margin-bottom:10px">
         验证码由阿里云生成与校验，服务端不存码。Secret 只写不读，留空表示不修改。
@@ -280,7 +297,7 @@ body.glass nav button.on{
       <label class="f">服务器地址</label>
       <input type="text" id="cliBase" style="width:100%" placeholder="https://your.domain:28443">
       <label class="f">局域网地址（可选，家里连 WiFi 用）</label>
-      <input type="text" id="cliLan" style="width:100%" placeholder="https://192.168.1.10:28443">
+      <input type="text" id="cliLan" style="width:100%" placeholder="https://你的NAS内网IP:28443">
       <div class="row" style="margin-top:14px">
         <button class="btn" id="cliBuild">生成安装包</button>
         <button class="btn ghost" id="cliBuildRaw" style="margin-left:8px">只要通用版</button>
@@ -363,7 +380,7 @@ body.glass nav button.on{
   <section id="tab-users" class="hidden">
     <div class="row between" style="margin-bottom:14px">
       <div class="row">
-        <input type="text" id="userFilter" placeholder="搜索账号…" style="width:200px">
+        <input type="text" id="userFilter" placeholder="账号 / 手机号 / 编号…" style="width:230px">
         <button class="linkbtn" id="btnReloadUsers">刷新</button>
       </div>
       <button class="btn" id="btnNewUser">＋ 新建账号</button>
@@ -373,12 +390,12 @@ body.glass nav button.on{
       <table>
         <thead>
           <tr>
-            <th>账号</th><th>状态</th><th class="right">累计</th><th class="right">今日</th>
+            <th>账号</th><th>编号</th><th>状态</th><th class="right">累计</th><th class="right">今日</th>
             <th>最近活跃</th><th>版本</th>
             <th class="right hide-sm">设备</th><th class="right">操作</th>
           </tr>
         </thead>
-        <tbody id="userBody"><tr><td colspan="8" class="muted">加载中…</td></tr></tbody>
+        <tbody id="userBody"><tr><td colspan="9" class="muted">加载中…</td></tr></tbody>
       </table>
       </div>
     </div>
@@ -715,10 +732,13 @@ async function loadUsers(){
 }
 function renderUsers(){
   const q = ($("#userFilter").value || "").trim().toLowerCase();
-  const list = usersCache.filter(u => !q || u.username.toLowerCase().includes(q));
+  const list = usersCache.filter(u => !q ||
+    u.username.toLowerCase().includes(q) ||
+    (u.phone || "").includes(q) ||
+    (u.userNo || "").includes(q));
   const tb = $("#userBody");
   tb.innerHTML = "";
-  if (!list.length){ tb.innerHTML = '<tr><td colspan="8" class="muted">没有匹配的账号</td></tr>'; return; }
+  if (!list.length){ tb.innerHTML = '<tr><td colspan="9" class="muted">没有匹配的账号</td></tr>'; return; }
   list.forEach(u => {
     const tr = document.createElement("tr");
     tr.innerHTML =
@@ -726,6 +746,7 @@ function renderUsers(){
         '<b>' + esc(u.username) + '</b>' +
         (u.internal ? ' <span class="tag" style="border-color:#E3B661;color:#E3B661">内部</span>' : '') +
         (u.note ? '<div class="muted" style="font-size:11px">' + esc(u.note) + '</div>' : '') + '</td>' +
+      '<td class="num">' + (u.userNo ? esc(u.userNo) : '<span class="muted">—</span>') + '</td>' +
       '<td>' + (u.status === "active" ? '<span class="tag">正常</span>' : '<span class="tag off">停用</span>') + '</td>' +
       '<td class="right num">' + fmtNum(u.count) +
         '<div class="muted" style="font-size:11px">◎' + fmtNum(u.coins || 0) + '</div></td>' +
@@ -915,7 +936,9 @@ async function showUserDetail(name){
       '<div class="card" style="padding:12px 14px"><div class="k">状态</div><div class="v" style="font-size:18px">' + (u.status === "active" ? "正常" : "停用") + '</div></div>' +
       '<div class="card" style="padding:12px 14px"><div class="k">最近活跃</div><div class="v" style="font-size:15px">' + (u.online ? "在线" : fmtAgo(u.lastSeen)) + '</div></div>' +
     '</div>' +
-    '<div class="muted" style="font-size:12px;margin-top:10px">创建于 ' + esc(fmtTime(u.createdAt)) + " · rev " + u.rev + (u.note ? " · " + esc(u.note) : "") + '</div>' +
+    '<div class="muted" style="font-size:12px;margin-top:10px">编号 <b style="color:var(--gold)">' +
+      (u.userNo ? esc(u.userNo) : "—") + '</b> · 创建于 ' + esc(fmtTime(u.createdAt)) +
+      " · rev " + u.rev + (u.note ? " · " + esc(u.note) : "") + '</div>' +
     '<div class="panel" style="margin-top:10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">' +
       '<span class="muted" style="font-size:12px">登录凭证</span>' +
       '<span>手机号：<b class="' + (u.phone ? 'gold' : 'muted') + '">' + (u.phone ? esc(u.phone) : "未绑定") + '</b></span>' +
@@ -1002,6 +1025,13 @@ async function loadSettings(){
       ? "已设置（留空表示不修改）" : "未设置";
     $("#modeHint").textContent = (authMode === "sms" ? "当前：手机验证码登录" : "当前：激活码登录")
       + (s.access_key_secret_set && d.smsReady ? " · 短信 AK 已就绪" : " · 短信 AK 未就绪");
+    $("#poolUpload").checked = !!d.uploadEnabled;
+    $("#poolAccept").checked = !!d.acceptEnabled;
+    $("#poolStat").textContent = "当前池内 " + (d.members || 0) + " 人 · 合计 "
+      + (d.totalMerit || 0) + " 功德（只存用户名 + 历史功德 + 实时敲击数）";
+    // 通用 Docker 部署不提供反馈回看：反馈统一转发到总服务器
+    const fbBtn = document.querySelector('button[data-tab="feedback"]');
+    if (fbBtn) fbBtn.style.display = d.adminVisible === false ? "none" : "";
     paintMode();
   } catch(e) { $("#modeHint").textContent = "加载失败：" + e.message; }
 }
@@ -1018,6 +1048,16 @@ $("#modeSms").addEventListener("click", async () => {
     await api("/admin/api/settings", { method: "POST", json: { mode: "sms" } });
     authMode = "sms"; paintMode(); loadSettings(); toast("已切换为手机验证码登录");
   } catch(e) { toast("切换失败：" + e.message, true); }
+});
+
+$("#poolSave").addEventListener("click", async () => {
+  try {
+    await api("/admin/api/settings", { method: "POST", json: { pool: {
+      uploadEnabled: $("#poolUpload").checked,
+      acceptEnabled: $("#poolAccept").checked
+    }}});
+    toast("匹配池设置已保存"); loadSettings();
+  } catch(e) { toast("保存失败：" + e.message, true); }
 });
 
 function smsPayload(){

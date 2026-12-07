@@ -31,7 +31,8 @@ CREATE TABLE IF NOT EXISTS users (
     count       INTEGER NOT NULL DEFAULT 0,
     rev         INTEGER NOT NULL DEFAULT 0,
     created_at  INTEGER NOT NULL,
-    last_seen   INTEGER NOT NULL DEFAULT 0
+    last_seen   INTEGER NOT NULL DEFAULT 0,
+    user_no     TEXT NOT NULL DEFAULT ''    -- 专属纯数字编号（100000+id）；搜索/展示用
 );
 CREATE TABLE IF NOT EXISTS sms_limit (
     phone      TEXT PRIMARY KEY,
@@ -95,6 +96,13 @@ CREATE TABLE IF NOT EXISTS audit (
     detail      TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_audit_ts ON audit(ts);
+-- 全网匹配池：只存用户名与历史功德，绝不存手机号/IP/设备信息
+CREATE TABLE IF NOT EXISTS match_pool (
+    username   TEXT PRIMARY KEY,
+    merit      INTEGER NOT NULL DEFAULT 0,
+    live_taps  INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS devices (
     user_id      INTEGER NOT NULL,
     device_id    TEXT NOT NULL,
@@ -293,6 +301,16 @@ class Store(PKStoreMixin, ShopStoreMixin):
         if ucols and "internal" not in ucols:
             # 1.15.5：内部研发账号标记（服务端下发，客户端据此显示水印与欢迎框）
             conn.execute("ALTER TABLE users ADD COLUMN internal INTEGER NOT NULL DEFAULT 0")
+        pcols_pool = {row["name"] for row in conn.execute("PRAGMA table_info(match_pool)")}
+        if pcols_pool and "live_taps" not in pcols_pool:
+            conn.execute("ALTER TABLE match_pool ADD COLUMN live_taps INTEGER NOT NULL DEFAULT 0")
+        if ucols and "user_no" not in ucols:
+            # 专属纯数字编号：老库按 id 顺序补号，新号在 create_user 里分配
+            conn.execute("ALTER TABLE users ADD COLUMN user_no TEXT NOT NULL DEFAULT ''")
+            conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_no ON users(user_no) WHERE user_no<>''")
+            for r in conn.execute("SELECT id FROM users ORDER BY id").fetchall():
+                conn.execute("UPDATE users SET user_no=? WHERE id=?",
+                             (self._make_user_no(int(r["id"])), int(r["id"])))
         pcols = {row["name"] for row in conn.execute("PRAGMA table_info(pk_rooms)")}
         if pcols and "ready_host" not in pcols:
             conn.execute("ALTER TABLE pk_rooms ADD COLUMN ready_host INTEGER NOT NULL DEFAULT 0")
@@ -327,16 +345,72 @@ class Store(PKStoreMixin, ShopStoreMixin):
 
     # --- users ---------------------------------------------------------
 
+    USER_NO_BASE = 100000
+
+    @classmethod
+    def _make_user_no(cls, uid: int) -> str:
+        """专属纯数字编号：100000 + uid。稳定、唯一、与用户名/手机号无关。"""
+        return str(cls.USER_NO_BASE + int(uid))
+
+    # ---- 全网匹配池（只收用户名 + 历史功德） ----
+    def pool_upsert(self, username: str, merit: int, live_taps: int = 0) -> None:
+        """同名覆盖：只留最新值，不累积、不留存任何历史记录。"""
+        name = str(username or "").strip()
+        if not name:
+            return
+        with self._conn() as conn:
+            conn.execute(
+                "INSERT INTO match_pool(username, merit, live_taps, updated_at) VALUES(?,?,?,?) "
+                "ON CONFLICT(username) DO UPDATE SET merit=excluded.merit, "
+                "live_taps=excluded.live_taps, updated_at=excluded.updated_at",
+                (name[:64], max(0, int(merit)), max(0, int(live_taps)), int(time.time())))
+
+    def pool_remove(self, username: str) -> None:
+        """用户撤销同意：把自己的记录从池里彻底删掉。"""
+        with self._conn() as conn:
+            conn.execute("DELETE FROM match_pool WHERE username=?", (str(username or "").strip(),))
+
+    def pool_recent_taps(self, uid: int, seconds: int = 300) -> int:
+        """实时敲击次数：服务端按 op 日志统计最近 5 分钟，客户端报不了假数。"""
+        row = self._conn().execute(
+            "SELECT COUNT(*) AS n FROM ops WHERE user_id=? AND created_at>=?",
+            (int(uid), int(time.time()) - max(1, int(seconds)))).fetchone()
+        return int(row["n"])
+
+    def pool_stats(self) -> tuple[int, int, int]:
+        row = self._conn().execute(
+            "SELECT COUNT(*) AS n, COALESCE(SUM(merit),0) AS total, "
+            "COALESCE(SUM(live_taps),0) AS live FROM match_pool"
+        ).fetchone()
+        return int(row["n"]), int(row["total"]), int(row["live"])
+
+    def pool_members(self, limit: int = 200) -> list[dict]:
+        """给匹配用：只回用户名 + 历史功德 + 实时敲击次数。"""
+        rows = self._conn().execute(
+            "SELECT username, merit, live_taps FROM match_pool "
+            "ORDER BY live_taps DESC, merit DESC LIMIT ?",
+            (max(1, min(int(limit), 1000)),)).fetchall()
+        return [{"username": r["username"], "merit": int(r["merit"]),
+                 "liveTaps": int(r["live_taps"])} for r in rows]
+
+    def user_by_no(self, no: str):
+        """按专属编号找账号（后台可用编号搜索/定位）。"""
+        return self._conn().execute(
+            "SELECT * FROM users WHERE user_no=?", (str(no).strip(),)).fetchone()
+
     def create_user(self, username: str, pubkey_b64: str, phone: str = "",
                     note: str = "", internal: int = 0) -> int:
         now = int(time.time())
-        cur = self._conn().execute(
-            "INSERT INTO users(username, phone, note, pubkey, created_at, internal)"
-            " VALUES(?,?,?,?,?,?)",
-            (username, phone, note, pubkey_b64, now, 1 if internal else 0),
-        )
-        self._conn().commit()
-        return int(cur.lastrowid)
+        with self._conn() as conn:
+            cur = conn.execute(
+                "INSERT INTO users(username, phone, note, pubkey, created_at, internal)"
+                " VALUES(?,?,?,?,?,?)",
+                (username, phone, note, pubkey_b64, now, 1 if internal else 0),
+            )
+            uid = int(cur.lastrowid)
+            conn.execute("UPDATE users SET user_no=? WHERE id=?",
+                         (self._make_user_no(uid), uid))
+        return uid
 
     def set_internal(self, uid: int, internal: bool) -> None:
         self._conn().execute("UPDATE users SET internal=? WHERE id=?",
@@ -648,7 +722,7 @@ class Store(PKStoreMixin, ShopStoreMixin):
         conn = self._conn()
         today = local_midnight()
         users = conn.execute(
-            "SELECT id, username, phone, note, status, internal, count, rev, created_at, last_seen"
+            "SELECT id, username, phone, note, status, internal, count, rev, created_at, last_seen, user_no"
             " FROM users ORDER BY id"
         ).fetchall()
         today_rows = conn.execute(

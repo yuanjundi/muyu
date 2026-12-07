@@ -1088,14 +1088,9 @@ class PkActivity : AppCompatActivity() {
     }
 
     private fun collectSignal(): JSONObject {
-        val sig = JSONObject()
-        val ssids = nearbySsids()
-        if (ssids.isNotEmpty()) sig.put("ssids", JSONArray(ssids))
-        lastKnownLocation()?.let { (lat, lng) ->
-            sig.put("gps", JSONArray().put(lat).put(lng))
-        }
-        bluetoothName()?.let { sig.put("btName", it) }
-        return sig
+        // 隐私硬规则：GPS / Wi-Fi / 蓝牙一律不上传。只保留空信号对象，
+        // 让旧调用点照样工作，但网络请求里不再出现任何位置或网络标识。
+        return JSONObject()
     }
 
     /** 本机蓝牙名（Android 12+ 需要 BLUETOOTH_CONNECT，没权限就返回 null，不影响匹配）。 */

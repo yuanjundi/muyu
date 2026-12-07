@@ -50,6 +50,21 @@ object Cfg {
         get() = sp.getString("last_user", "") ?: ""
         set(value) = sp.edit().putString("last_user", value).apply()
 
+    /** 账号专属纯数字编号（服务端下发，个人信息界面展示）。 */
+    var userNo: String
+        get() = sp.getString("user_no", "") ?: ""
+        set(value) = sp.edit().putString("user_no", value).apply()
+
+    /** 绑定手机号掩码（服务端下发，已隐藏中间四位；只存掩码不存全号）。 */
+    var phoneMasked: String
+        get() = sp.getString("phone_masked", "") ?: ""
+        set(value) = sp.edit().putString("phone_masked", value).apply()
+
+    /** 是否自愿参与全网匹配池；只上传用户名、历史功德、最近 5 分钟敲击次数。 */
+    var poolOptIn: Boolean
+        get() = sp.getBoolean("pool_opt_in", false)
+        set(value) = sp.edit().putBoolean("pool_opt_in", value).apply()
+
     /** 液态玻璃按钮：设置里可关，关掉就是原来的实心金/描边胶囊。 */
     var glassUi: Boolean
         get() = sp.getBoolean("glass_ui", true)
@@ -144,6 +159,9 @@ object Cfg {
             .remove("last_user_internal")
             .remove("last_login_ip")
             .remove("last_login_home")
+            .remove("user_no")
+            .remove("phone_masked")
+            .remove("pool_opt_in")
             .remove("pending_welcome")
             .apply()
     }

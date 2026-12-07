@@ -41,47 +41,22 @@ class PKStoreMixin:
 
     def pk_nearby(self, uid: int, signal: dict, limit: int = 8,
                   any_phase: bool = False):
-        """any_phase=False 只返回附近的人；True 随机匹配（全部等待房间，附近排前）。"""
+        """基础匹配：只按等待房间列表，不读取/不下发 GPS、Wi-Fi、蓝牙信息。
+
+        any_phase=False 时没有位置信号可依据，因此返回空列表（客户端已不再采集这些信号）；
+        any_phase=True 返回最近创建的等待房间。
+        """
         rows = self._conn().execute(
             "SELECT * FROM pk_rooms WHERE status='waiting' AND host_uid<>? "
-            "AND created_at>? ORDER BY created_at DESC LIMIT 64",
-            (int(uid), int(time.time()) - 300)).fetchall()
-        want = set(signal.get("ssids") or [])
-        my_bt = str(signal.get("btName") or "")
-        out = []
-        for r in rows:
-            try:
-                other = json.loads(r["signal_json"] or "{}")
-            except Exception:
-                other = {}
-            common = len(want & set(other.get("ssids") or []))
-            same_bt = bool(my_bt) and my_bt == str(other.get("btName") or "")
-            gps, og = signal.get("gps"), other.get("gps")
-            dist = None
-            if gps and og and len(gps) == 2 and len(og) == 2:
-                # 粗略公里数，只用于排序，不对外暴露精确坐标
-                try:
-                    dist = math.hypot((float(gps[0]) - float(og[0])) * 111,
-                                      (float(gps[1]) - float(og[1])) * 78)
-                except (TypeError, ValueError):
-                    dist = None
-            out.append((r, common, same_bt, dist))
-        # 排序：同 WiFi 数 > 同蓝牙名 > 距离近 > 新房间靠前
-        out.sort(key=lambda x: (-x[1], 0 if x[2] else 1,
-                                x[3] if x[3] is not None else 9999))
-        items = [{
+            "AND created_at>? ORDER BY created_at DESC LIMIT ?",
+            (int(uid), int(time.time()) - 300, max(1, int(limit)))).fetchall()
+        if not any_phase:
+            return []
+        return [{
             "id": int(r["id"]), "code": r["code"],
             "host": self._username(int(r["host_uid"])),
-            "sameWifi": common > 0,
-            "sameBt": same_bt,
-            "isNearby": common > 0 or same_bt or (dist is not None and dist <= 5.0),
-            "distanceKm": round(dist, 2) if dist is not None else None,
-            "btName": str(other.get("btName") or "")[:32],
             "createdAt": int(r["created_at"]),
-        } for r, common, same_bt, dist in out[:limit * 2]]
-        if not any_phase:
-            items = [x for x in items if x["isNearby"]]
-        return items[:limit]
+        } for r in rows]
 
     def _username(self, uid: int) -> str:
         row = self._conn().execute(
@@ -200,15 +175,7 @@ class PKStoreMixin:
                 (int(room_id), side, now - 5)).fetchone()
             return int(int(row["n"]) / 5)
 
-        def _bt_of(raw: str) -> str:
-            try:
-                return str((json.loads(raw or "{}") or {}).get("btName") or "")[:32]
-            except Exception:
-                return ""
-
-        # 对方蓝牙名（当面 PK 核对用）；我是房主看挑战者信号，反之看房主信号
-        opp_bt = _bt_of(r["guest_signal_json"]) if int(uid) == int(r["host_uid"]) \
-            else _bt_of(r["signal_json"])
+        # 隐私硬规则：不再返回对方蓝牙名 / GPS / Wi-Fi 字段
 
         # 2.0.0：房间内木鱼展示需要双方当前装备（皮肤 / 入场动效）
         host_cos = self.shop_cosmetics(int(r["host_uid"]))
@@ -243,7 +210,6 @@ class PKStoreMixin:
             "hostSpeed": speed("host"), "guestSpeed": speed("guest"),
             "readyHost": bool(int(r["ready_host"])) if "ready_host" in r.keys() else False,
             "readyGuest": bool(int(r["ready_guest"])) if "ready_guest" in r.keys() else False,
-            "oppBtName": opp_bt,
             "startedAt": int(r["started_at"]), "endsAt": int(r["ends_at"]),
             "countdown": max(0, int(r["started_at"]) - now) if r["status"] == "active" else 0,
             "secondsLeft": max(0, int(r["ends_at"]) - now) if r["status"] == "active" else 0,
@@ -338,8 +304,6 @@ class PKStoreMixin:
                 "createdAt": int(r["created_at"]),
                 "startedAt": int(r["started_at"]),
                 "endsAt": int(r["ends_at"]),
-                "hasGps": bool(sig.get("gps")),
-                "wifiHashes": len(sig.get("ssids") or []),
                 "secondsLeft": max(0, int(r["ends_at"]) - int(time.time()))
                 if r["status"] == "active" else 0,
             })
@@ -398,11 +362,6 @@ class PKStoreMixin:
         host_u = self._username(int(r["host_uid"]))
         guest_u = self._username(int(r["guest_uid"])) if r["guest_uid"] else ""
 
-        def _bt_of(raw: str) -> str:
-            try:
-                return str((json.loads(raw or "{}") or {}).get("btName") or "")[:32]
-            except Exception:
-                return ""
         try:
             sig = json.loads(r["signal_json"] or "{}")
         except Exception:
@@ -421,10 +380,6 @@ class PKStoreMixin:
             "startedAt": int(r["started_at"]),
             "endsAt": int(r["ends_at"]),
             "secondsLeft": max(0, int(r["ends_at"]) - now) if r["status"] == "active" else 0,
-            "hasGps": bool(sig.get("gps")),
-            "wifiHashes": len(sig.get("ssids") or []),
-            "btName": str(sig.get("btName") or "")[:32],
-            "guestBtName": _bt_of(r["guest_signal_json"]) if "guest_signal_json" in r.keys() else "",
         }
 
     def pk_admin_close(self, room_id: int) -> bool:

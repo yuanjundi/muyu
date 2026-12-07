@@ -149,6 +149,17 @@
                 android:text=""
                 android:textColor="#6B5B47"
                 android:textSize="10sp" />
+
+            <!-- 当前穿戴：皮肤 / 天幕（商品名由本地映射给出，离线也能显示） -->
+            <TextView
+                android:id="@+id/tvWear"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:letterSpacing="0.1"
+                android:text=""
+                android:textColor="#B69355"
+                android:textSize="10sp" />
         </LinearLayout>
 
         <FrameLayout

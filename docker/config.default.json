@@ -32,6 +32,15 @@
   "auth": {
     "mode": "activation"
   },
+  "match_pool": {
+    "uploadEnabled": false,
+    "acceptEnabled": true
+  },
+  "feedback": {
+    "forwardTo": "https://xn--i2ra.xyz:28443/api/v1/feedback/relay",
+    "insecure": true,
+    "adminVisible": false
+  },
   "sms": {
     "provider": "mock",
     "debug": true

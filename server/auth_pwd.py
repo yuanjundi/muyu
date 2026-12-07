@@ -240,6 +240,12 @@ def _pwd_ok(pwd: str, name: str, phone: str) -> tuple[bool, str]:
 def _user_by_login(app, login: str):
     if PHONE_RE.match(login) or login in _special_phones(app):
         return app.store.user_by_phone(login)
+    # 专属纯数字编号登录：只认 ASCII 0-9，避免 \d / isdigit 把全角数字当编号。
+    # 编号与用户名、手机号一样走同一套密码 + 第二步校验，不做任何旁路。
+    if re.fullmatch(r"[0-9]+", login):
+        by_no = app.store.user_by_no(login)
+        if by_no is not None:
+            return by_no
     return app.store.user_by_name(login)
 
 

@@ -201,6 +201,16 @@ object Api {
             session.username, key, session.token)
     }
 
+    // ---- 全网匹配池（自愿；只传用户名 + 历史功德 + 最近 5 分钟敲击次数） ----
+    fun poolStats(session: Session, key: IdentityKey): JSONObject =
+        request("GET", "/api/v1/pool/stats", null, session.username, key, session.token)
+
+    fun poolContribute(session: Session, key: IdentityKey): JSONObject =
+        request("POST", "/api/v1/pool/contribute", JSONObject(), session.username, key, session.token)
+
+    fun poolLeave(session: Session, key: IdentityKey): JSONObject =
+        request("POST", "/api/v1/pool/leave", JSONObject(), session.username, key, session.token)
+
     // ---- PK 对战（服务器中继，全部走 HTTPS + 签名） ----
 
     /** 创建房间。signal: {ssids:[...], gps:[lat,lng]}，服务端会脱敏（SSID 哈希、坐标粗化）。 */
@@ -222,17 +232,8 @@ object Api {
     fun pkNearby(session: Session, key: IdentityKey, lat: Double?, lng: Double?,
                  ssids: List<String>, btName: String? = null,
                  phase: String = "nearby"): JSONObject {
+        // 隐私硬规则：经纬度 / Wi-Fi SSID / 蓝牙名一律不进 URL，服务端也按空信号处理。
         val parts = mutableListOf<String>()
-        if (lat != null && lng != null) {
-            parts.add("lat=" + java.net.URLEncoder.encode(lat.toString(), "UTF-8"))
-            parts.add("lng=" + java.net.URLEncoder.encode(lng.toString(), "UTF-8"))
-        }
-        if (ssids.isNotEmpty()) {
-            parts.add("ssids=" + java.net.URLEncoder.encode(ssids.joinToString(","), "UTF-8"))
-        }
-        if (!btName.isNullOrEmpty()) {
-            parts.add("bt=" + java.net.URLEncoder.encode(btName, "UTF-8"))
-        }
         if (phase == "any") parts.add("phase=any")
         val q = if (parts.isEmpty()) "" else "?" + parts.joinToString("&")
         // query 不参与签名，签名只覆盖路径

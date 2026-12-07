@@ -1,7 +1,9 @@
 package com.muyu.admin.ui
 
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.TextView
 import com.muyu.admin.net.ApiException
 import org.json.JSONObject
 
@@ -20,7 +22,10 @@ class SettingsPage(act: MainActivity) : BasePage(act) {
     private lateinit var tplIn: EditText
     private lateinit var appIn: EditText
     private lateinit var phoneIn: EditText
-    private lateinit var tvHint: android.widget.TextView
+    private lateinit var tvHint: TextView
+    private lateinit var poolUpload: CheckBox
+    private lateinit var poolAccept: CheckBox
+    private lateinit var tvPoolHint: TextView
     private lateinit var cliHint: android.widget.TextView
     private var serverBase = ""
 
@@ -45,6 +50,21 @@ class SettingsPage(act: MainActivity) : BasePage(act) {
         bAct.setOnClickListener { switchMode("activation") }
         bSms.setOnClickListener { switchMode("sms") }
         body.addView(mc)
+
+        // ---- 全网匹配池 ----
+        body.addView(Ui.section(act, "全网匹配池"))
+        val pc = Ui.card(act)
+        pc.addView(Ui.label(act, "只上传用户名与历史功德，用户可在客户端撤销同意"))
+        poolUpload = CheckBox(act).apply { text = "允许客户端上传至匹配池" }
+        poolAccept = CheckBox(act).apply { text = "接收其它部署上传的数据" }
+        pc.addView(poolUpload)
+        pc.addView(poolAccept)
+        tvPoolHint = Ui.label(act, "加载中…")
+        pc.addView(tvPoolHint)
+        pc.addView(Ui.button(act, "保存匹配池设置", primary = true).also { b ->
+            b.setOnClickListener { savePool() }
+        })
+        body.addView(pc)
 
         // ---- 短信 AK ----
         body.addView(Ui.section(act, "阿里云短信（PNVS）"))
@@ -189,6 +209,9 @@ class SettingsPage(act: MainActivity) : BasePage(act) {
                 appIn.setText(s.optString("sdk_app_id"))
                 secretIn.setText("")
                 secretIn.hint = if (s.optBoolean("access_key_secret_set")) "已设置，留空不改" else "未设置"
+                poolUpload.isChecked = d.optBoolean("uploadEnabled")
+                poolAccept.isChecked = d.optBoolean("acceptEnabled")
+                tvPoolHint.text = "池内 ${d.optInt("members")} 人 · 合计 ${d.optInt("totalMerit")} 功德"
                 paint(d.optBoolean("smsReady"))
             }.onFailure { e ->
                 tvHint.text = "加载失败：" + (if (e is ApiException) e.message else "网络错误")
@@ -231,6 +254,16 @@ class SettingsPage(act: MainActivity) : BasePage(act) {
             }.onFailure { e ->
                 post(if (e is ApiException) e.message else "保存失败")
             }
+        }
+    }
+
+    private fun savePool() {
+        val pool = JSONObject()
+            .put("uploadEnabled", poolUpload.isChecked)
+            .put("acceptEnabled", poolAccept.isChecked)
+        act.run({ act.api().post("/mapi/settings", JSONObject().put("pool", pool)) }) { r ->
+            r.onSuccess { post("匹配池设置已保存"); loadSettings() }
+                .onFailure { e -> post(if (e is ApiException) e.message else "保存失败") }
         }
     }
 

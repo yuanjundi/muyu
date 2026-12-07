@@ -17,7 +17,8 @@ object Sheet {
         title: String,
         items: List<String>,
         selected: Int,
-        onPick: (Int) -> Unit
+        onPick: (Int) -> Unit,
+        info: List<String>
     ) {
         val dialog = BottomSheetDialog(activity)
         val density = activity.resources.displayMetrics.density
@@ -34,6 +35,19 @@ object Sheet {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             letterSpacing = 0.3f
             setPadding(dp(6), 0, 0, dp(10))
+        })
+        info.forEach { line ->
+            root.addView(TextView(activity).apply {
+                text = line
+                setTextColor(Color.parseColor("#EDE0C8"))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                setPadding(dp(6), 0, 0, dp(5))
+            })
+        }
+        if (info.isNotEmpty()) root.addView(android.view.View(activity).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(1)).also { it.topMargin = dp(8) }
+            setBackgroundColor(Color.parseColor("#33E3B661"))
         })
         items.forEachIndexed { index, label ->
             val row = TextView(activity).apply {
@@ -66,4 +80,13 @@ object Sheet {
         }
         dialog.show()
     }
+
+    /** 老调用点继续用尾 lambda；带 info 的走上面的完整签名。 */
+    fun pick(
+        activity: Activity,
+        title: String,
+        items: List<String>,
+        selected: Int,
+        onPick: (Int) -> Unit
+    ) = pick(activity, title, items, selected, onPick, emptyList())
 }

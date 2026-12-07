@@ -69,6 +69,12 @@
             android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- 3.0.7 个人信息：身份 / 穿戴 / 图鉴全屏页 -->
+        <activity
+            android:name=".ui.ProfileActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
         <!-- PK 对战：独立全屏界面，强制保持竖屏 -->
         <activity
             android:name=".ui.PkActivity"

@@ -43,13 +43,13 @@ def main() -> int:
         return 2
     data = open(valid, "rb").read()
     try:
-        info = apkcheck.register_trusted(data)
+        info = apkcheck.register_trusted(data, expected_cn="yuanjundi")
         check("登记信任指纹", info["cn"] == "yuanjundi" and len(info["sha256"]) == 64, info)
     except Exception as exc:
         check("登记信任指纹", False, exc)
         return 2
     trusted = set(apkcheck.TRUSTED_FINGERPRINTS)
-    r = apkcheck.scan(data, trusted=trusted, filename="v1.9.0.apk")
+    r = apkcheck.scan(data, expected_cn="yuanjundi", trusted=trusted, filename="v1.9.0.apk")
     check("签名核验通过", r["signature"]["ok"] and r["signature"]["cn"] == "yuanjundi", r["signature"])
     check("识别 v2/v3 签名方案", {"v2", "v3"} <= set(r["signature"]["schemes"]), r["signature"]["schemes"])
     check("未被拦截", r["verdict"] != "blocked", r["verdict"])
@@ -65,7 +65,7 @@ def main() -> int:
 
     print("\n[2] 旧签名包应被拒绝")
     if os.path.isfile(old):
-        r2 = apkcheck.scan(open(old, "rb").read(), trusted=trusted)
+        r2 = apkcheck.scan(open(old, "rb").read(), expected_cn="yuanjundi", trusted=trusted)
         check("CN 不符", not r2["signature"]["cnMatched"], r2["signature"]["cn"])
         check("指纹不在白名单", not r2["signature"]["fingerprintTrusted"])
         check("判定 blocked", r2["verdict"] == "blocked", r2["verdict"])
@@ -73,7 +73,7 @@ def main() -> int:
 
     print("\n[3] 与上一版相似度")
     if os.path.isfile(old):
-        r3 = apkcheck.scan(data, trusted=trusted, previous=open(old, "rb").read())
+        r3 = apkcheck.scan(data, expected_cn="yuanjundi", trusted=trusted, previous=open(old, "rb").read())
         check("相似度可用", r3["similarity"]["available"], r3["similarity"])
         check("DEX 文件名重合 100%", r3["similarity"]["dexNameJaccard"] == 1.0, r3["similarity"])
 
@@ -84,7 +84,7 @@ def main() -> int:
         z.writestr("classes.dex", b"dex\n035\x00" + b"A" * 2048)
         z.writestr("AndroidManifest.xml", b"\x03\x00")
     try:
-        r4 = apkcheck.scan(buf.getvalue(), trusted=trusted)
+        r4 = apkcheck.scan(buf.getvalue(), expected_cn="yuanjundi", trusted=trusted)
         check("无签名被拦", r4["verdict"] == "blocked", r4["verdict"])
         check("有 UNSIGNED 命中", any(f["code"] == "UNSIGNED" for f in r4["findings"]))
     except Exception as exc:
@@ -94,7 +94,7 @@ def main() -> int:
     with zipfile.ZipFile(buf2, "w") as z:
         z.writestr("../../evil.apk", b"PK\x03\x04" + b"B" * 2048)
     try:
-        r5 = apkcheck.scan(buf2.getvalue(), trusted=trusted)
+        r5 = apkcheck.scan(buf2.getvalue(), expected_cn="yuanjundi", trusted=trusted)
         check("路径穿越被标记", any(f["code"] == "ZIP_SLIP" for f in r5["findings"]))
     except Exception as exc:
         check("路径穿越包不崩溃", False, exc)

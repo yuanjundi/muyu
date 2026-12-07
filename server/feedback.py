@@ -20,7 +20,9 @@ from __future__ import annotations
 import base64
 import json
 import os
+import ssl
 import time
+import urllib.request
 
 MIN_TEXT = 20
 MAX_TEXT = 2000
@@ -121,14 +123,78 @@ def _decode_b64(s, what: str) -> bytes:
         raise FeedbackError(400, "BAD_FILE", "%s 不是有效的 base64" % what)
 
 
-def submit(h, body: bytes) -> None:
-    """用户提交反馈：详情文本 + 图片（必须≥1）+ 可选视频。"""
-    user, uid = h._signed_auth(body)
-    app = h.app
+_RELAY_HITS: dict[str, tuple[int, int]] = {}
+
+
+def _relay_allow(ip: str) -> bool:
+    """总服务器接收外部反馈：每 IP 每小时 3 条，防刷爆磁盘。"""
+    now = int(time.time())
+    slot = now // 3600
+    old_slot, n = _RELAY_HITS.get(ip, (slot, 0))
+    if old_slot != slot:
+        old_slot, n = slot, 0
+    n += 1
+    _RELAY_HITS[ip] = (old_slot, n)
+    if len(_RELAY_HITS) > 5000:
+        _RELAY_HITS.clear()
+    return n <= 3
+
+
+def _feedback_cfg(app) -> dict:
+    c = app.cfg.get("feedback")
+    return c if isinstance(c, dict) else {}
+
+
+def forward_only(app) -> str:
+    """Docker 部署配置了总服务器地址时，反馈一律转发、不在本地留副本。"""
+    return str(_feedback_cfg(app).get("forwardTo") or "").strip()
+
+
+def _forward(app, h, body: bytes) -> None:
+    url = forward_only(app)
+    insecure = bool(_feedback_cfg(app).get("insecure", True))
+    ctx = ssl._create_unverified_context() if insecure else ssl.create_default_context()
+    req = urllib.request.Request(url, data=body, method="POST")
+    req.add_header("Content-Type", "application/json")
+    req.add_header("X-Muyu-Relay", "1")
+    req.add_header("X-Muyu-App", str(h.headers.get("X-Muyu-App", ""))[:32])
+    try:
+        with urllib.request.urlopen(req, timeout=20, context=ctx) as resp:
+            raw = resp.read()
+            out = json.loads(raw or b"{}")
+    except Exception as exc:
+        raise FeedbackError(502, "FORWARD_FAILED", "反馈转发失败，请稍后再试（%s）"
+                            % str(exc)[:60])
+    if not out.get("ok"):
+        raise FeedbackError(502, "FORWARD_REJECTED", "总服务器拒收了这条反馈")
+    h._ok(forwarded=True, id=out.get("id", 0))
+
+
+def submit(h, body: bytes, relay: bool = False) -> None:
+    """用户提交反馈：详情文本 + 图片（必须≥1）+ 可选视频。
+
+    relay=True 是总服务器的接收口：不要求本地账号签名，但限 IP 频控，
+    并且同样走文本清洗 + magic bytes 校验，绝不因为「匿名」就降低校验。
+    """
+    if relay:
+        app = h.app
+        if not _relay_allow(h._client_ip()):
+            raise FeedbackError(429, "RATE_LIMITED", "提交过于频繁，请稍后再试")
+        uid = 0
+        user = {"username": ""}
+    else:
+        user, uid = h._signed_auth(body)
+        app = h.app
+        if forward_only(app):
+            _forward(app, h, body)
+            return
     try:
         data = h._parse_json(body)
     except Exception:
         raise FeedbackError(400, "BAD_JSON", "请求格式不正确")
+    if relay:
+        name = str(data.get("name") or "外部用户").strip()[:32] or "外部用户"
+        user = {"username": name}
 
     text = _clean_text(data.get("text"))
     _rate_check(int(uid))
@@ -201,6 +267,8 @@ def submit(h, body: bytes) -> None:
 def admin_list(h, body: bytes) -> None:
     from admin_web import _authorize, AdminError, _query
     _authorize(h)
+    if not _admin_visible(h.app):
+        raise AdminError(403, "NO_FEEDBACK_CHANNEL", "此部署不提供反馈回看")
     app = h.app
     try:
         limit = int(_query(h).get("limit") or 50)
@@ -230,6 +298,8 @@ def admin_list(h, body: bytes) -> None:
 def admin_detail(h, body: bytes) -> None:
     from admin_web import _authorize, AdminError, _query
     _authorize(h)
+    if not _admin_visible(h.app):
+        raise AdminError(403, "NO_FEEDBACK_CHANNEL", "此部署不提供反馈回看")
     app = h.app
     q = _query(h)
     try:
@@ -253,6 +323,8 @@ def admin_file(h, body: bytes) -> None:
     """按 id + 附件序号回吐文件。Content-Type 由 magic 决定，强制 nosniff。"""
     from admin_web import _authorize, AdminError, _query
     _authorize(h)
+    if not _admin_visible(h.app):
+        raise AdminError(403, "NO_FEEDBACK_CHANNEL", "此部署不提供反馈回看")
     app = h.app
     q = _query(h)
     try:
@@ -320,6 +392,8 @@ def admin_file(h, body: bytes) -> None:
 def admin_status(h, body: bytes) -> None:
     from admin_web import _authorize, AdminError
     _authorize(h)
+    if not _admin_visible(h.app):
+        raise AdminError(403, "NO_FEEDBACK_CHANNEL", "此部署不提供反馈回看")
     app = h.app
     data = h._parse_json(body)
     try:
@@ -335,8 +409,18 @@ def admin_status(h, body: bytes) -> None:
     h._ok(id=fid, status=status)
 
 
+def relay(h, body: bytes) -> None:
+    """总服务器接收口：只给其它部署转发用，公开但限频、限尺寸、只认 magic bytes。"""
+    submit(h, body, relay=True)
+
+
+def _admin_visible(app) -> bool:
+    return bool(_feedback_cfg(app).get("adminVisible", True))
+
+
 ROUTES = {
     ("POST", "/api/v1/feedback"): submit,
+    ("POST", "/api/v1/feedback/relay"): relay,
     ("GET", "/admin/api/feedback/list"): admin_list,
     ("GET", "/admin/api/feedback/detail"): admin_detail,
     ("GET", "/admin/api/feedback/file"): admin_file,

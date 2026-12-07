@@ -21,7 +21,7 @@ class UsersPage(act: MainActivity) : BasePage(act) {
         clear()
         val bar = Ui.row(act)
         bar.gravity = Gravity.CENTER_VERTICAL
-        val search = Ui.input(act, "搜索账号").apply {
+        val search = Ui.input(act, "搜索账号 / 手机号 / 编号").apply {
             setSingleLine(true)
             addTextChangedListener(object : android.text.TextWatcher {
                 override fun afterTextChanged(s: android.text.Editable?) {
@@ -65,7 +65,9 @@ class UsersPage(act: MainActivity) : BasePage(act) {
         for (i in 0 until all.length()) {
             val u = all.optJSONObject(i) ?: continue
             if (query.isNotEmpty() &&
-                !u.optString("username").contains(query, ignoreCase = true)) continue
+                !u.optString("username").contains(query, ignoreCase = true) &&
+                !u.optString("phone").contains(query) &&
+                !u.optString("userNo").contains(query)) continue
             rows.add(u)
         }
         rows.sortByDescending { it.optInt("today") }
@@ -86,6 +88,11 @@ class UsersPage(act: MainActivity) : BasePage(act) {
         val nameBox = Ui.row(act)
         nameBox.gravity = Gravity.CENTER_VERTICAL
         nameBox.addView(Ui.tv(act, u.optString("username"), 15f, Ui.TEXT, bold = true))
+        val no = u.optString("userNo")
+        if (no.isNotBlank()) {
+            nameBox.addView(Ui.hgap(act, 6f))
+            nameBox.addView(Ui.badge(act, no, Ui.GOLD_DIM))
+        }
         if (u.optBoolean("internal")) {
             nameBox.addView(Ui.hgap(act, 6f))
             nameBox.addView(Ui.badge(act, "内部", Ui.GOLD))

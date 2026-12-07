@@ -271,7 +271,9 @@ def tool_overview(app, args, ip):
 def tool_list_users(app, args, ip):
     rows = app.store.admin_users()
     return _dump([{
-        "username": u["username"], "status": u["status"], "count": u["count"],
+        "username": u["username"],
+        "userNo": u["user_no"] if "user_no" in u.keys() else "",
+        "status": u["status"], "count": u["count"],
         "today": u["today"], "week": u["week"], "devices": u["devices"],
         "version": u["app_version"], "versionCode": u["version_code"],
         "online": admin_web._online_flag(u["last_seen"], int(time.time())),

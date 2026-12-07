@@ -106,6 +106,8 @@ class UserDetailActivity : Activity() {
         else if (u.optBoolean("online")) top.addView(Ui.badge(this, "在线", Ui.GREEN))
         card.addView(top)
         card.addView(Ui.vgap(this, 8f))
+        card.addView(Ui.kv(this, "编号", u.optString("userNo").ifBlank { "—" }, Ui.GOLD))
+        card.addView(Ui.vgap(this, 6f))
         card.addView(Ui.kv(this, "功德", Ui.fmtNum(u.optLong("count")), Ui.GOLD))
         card.addView(Ui.vgap(this, 6f))
         card.addView(Ui.kv(this, "金币", u.optInt("coins").toString(), Ui.GOLD_DIM))

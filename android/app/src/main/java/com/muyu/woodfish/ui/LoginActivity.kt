@@ -90,7 +90,7 @@ class LoginActivity : AppCompatActivity() {
             textSize = 28f
         })
         root.addView(TextView(this).apply {
-            text = if (activationMode) "用账号和激活码登录" else "用手机号或账号名登录"
+            text = if (activationMode) "用账号和激活码登录" else "用账号 / 手机号 / 编号登录"
             setTextColor(Color.parseColor("#8C7A5C"))
             textSize = 12f
             setPadding(0, dp(6f), 0, dp(26f))
@@ -116,8 +116,8 @@ class LoginActivity : AppCompatActivity() {
             })
         }
 
-        root.addView(label(if (activationMode) "账号" else "账号 / 手机号"))
-        etLogin = edit(if (activationMode) "账号名" else "手机号或账号名", InputType.TYPE_CLASS_TEXT)
+        root.addView(label(if (activationMode) "账号" else "账号 / 手机号 / 编号"))
+        etLogin = edit(if (activationMode) "账号名" else "手机号 / 账号名 / 编号", InputType.TYPE_CLASS_TEXT)
         root.addView(etLogin, lp())
 
         if (activationMode) {

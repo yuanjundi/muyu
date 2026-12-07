@@ -244,27 +244,17 @@ def main() -> int:
         st, w1 = host.signed("POST", "/api/v1/pk/create",
                              {"signal": {"ssids": ["home-wifi"], "btName": "MI-13-测试机"}})
         st, w2 = host.signed("POST", "/api/v1/pk/create", {"signal": {"ssids": ["other-net"]}})
+        # 隐私硬规则：即使老客户端带上 ssids / lat / lng，服务端也一律忽略
         st, d = guest.signed("GET", "/api/v1/pk/nearby?ssids=home-wifi&lat=31.13&lng=121.37")
-        check("附近列表含同 WiFi 房间",
-              st == 200 and any(r["code"] == w1["code"] for r in d["rooms"]), str(d)[:200])
-        first = d["rooms"][0] if d["rooms"] else {}
-        check("同 WiFi 的房间排前面",
-              first.get("sameWifi") is True and first.get("code") == w1["code"], str(d["rooms"])[:200])
-        check("附近房间带蓝牙名与 isNearby 标记",
-              first.get("btName") == "MI-13-测试机" and first.get("isNearby") is True, str(first))
-
-        # phase=nearby 只返回附近（other-net 不在同一 WiFi，GPS 相同 <5km 也算附近）
-        st, d = guest.signed("GET", "/api/v1/pk/nearby?ssids=home-wifi&lat=31.13&lng=121.37")
-        check("GPS 5km 内也算附近", all(r["isNearby"] for r in d["rooms"]), str(d["rooms"])[:200])
-        # phase=any 随机匹配：把一台设备挪到远处，附近模式看不到，随机模式能看到
-        _sql(cfg, f"UPDATE pk_rooms SET signal_json='{{\"ssids\":[\"other-net\"],\"gps\":[40.0,121.0]}}' "
-                  f"WHERE code='{w2['code']}'")
-        st, d = guest.signed("GET", "/api/v1/pk/nearby?ssids=home-wifi&lat=31.13&lng=121.37&phase=nearby")
-        check("附近模式不含远端房间", all(r["code"] != w2["code"] for r in d["rooms"]),
-              str(d["rooms"])[:200])
-        st, d = guest.signed("GET", "/api/v1/pk/nearby?ssids=home-wifi&lat=31.13&lng=121.37&phase=any")
-        check("随机模式包含远端房间", any(r["code"] == w2["code"] for r in d["rooms"]),
-              str(d["rooms"])[:200])
+        check("位置参数不参与附近匹配", st == 200 and not d["rooms"], str(d)[:200])
+        st, d = guest.signed("GET", "/api/v1/pk/nearby?phase=any")
+        check("随机模式仍能匹配房间", st == 200 and len(d["rooms"]) >= 2, str(d)[:200])
+        leak = [k for r in d["rooms"] for k in
+                ("btName", "ssids", "gps", "sameWifi", "isNearby") if k in r]
+        check("房间信息不含位置/WiFi/蓝牙字段", not leak, leak)
+        row = _sql(cfg, "SELECT signal_json FROM pk_rooms WHERE code='%s'" % w1["code"])
+        check("建房信号未入库", not any(x in str(row) for x in
+              ("home-wifi", "MI-13", "gps")), str(row)[:120])
 
         print("\n[4] 权限与解散")
         st, d = guest.signed("POST", "/api/v1/pk/cancel", {"roomId": rid})

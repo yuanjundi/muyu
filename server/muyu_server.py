@@ -60,7 +60,7 @@ import feedback as feedback_mod  # noqa: E402
 import tls_check  # noqa: E402
 from store import Store  # noqa: E402
 
-VERSION = "2.4.7"   # 与服务端能力同步：后台管理 / MCP / PK / 合奏 / 装扮商店
+VERSION = "2.4.8"   # 与服务端能力同步：后台管理 / MCP / PK / 合奏 / 装扮商店
 USERNAME_RE = re.compile(r"^[A-Za-z0-9_.\-]{2,32}$")
 NONCE_RE = re.compile(r"^[A-Za-z0-9_\-]{16,64}$")
 OPID_RE = re.compile(r"^[A-Za-z0-9_\-]{8,64}$")
@@ -293,6 +293,8 @@ class App:
         self.sync_bucket = TokenBucket(rl["sync_per_sec"], rl["sync_burst"])
         self.reset_window = FixedWindow(rl["reset_per_hour"], 3600)
         self.renew_window = FixedWindow(rl.get("renew_per_hour", 60), 3600)
+        # 匹配池上传：每账号每小时 12 次就够（客户端只在启动/手动触发时传）
+        self.pool_window = FixedWindow(12, 3600)
         self.gate = Gate(rl["max_concurrent"], rl["max_concurrent_per_ip"])
         self.nonces = NonceCache(ttl=cfg["clock_skew_seconds"] * 4)
         ban = cfg["ban"]
@@ -1102,9 +1104,53 @@ def api_profile(h: Handler, body: bytes) -> None:
     客户端启动时问一次，就知道要不要显示水印/欢迎框。"""
     user, uid = h._signed_auth(body)
     ip = h._client_ip()
+    no = str(user["user_no"] or "") if "user_no" in user.keys() else ""
+    if not no:
+        no = h.app.store._make_user_no(uid)
+    phone = str(user["phone"] or "") if "phone" in user.keys() else ""
+    # 个人信息展示用：11 位号隐藏中间四位（159****9002），特殊号只留前三位
+    if len(phone) == 11:
+        masked = phone[:3] + "****" + phone[-4:]
+    elif phone:
+        masked = phone[:3] + "****"
+    else:
+        masked = ""
     h._ok(username=user["username"],
+          userNo=no,
+          phoneMasked=masked,
           internal=bool(user["internal"]) if "internal" in user.keys() else False,
           clientIp=ip, homeNet=_is_lan_ip(ip))
+
+
+def api_pool_stats(h: Handler, body: bytes) -> None:
+    """匹配池状态：数量、功德总量与候选名单（只有用户名 + 历史功德）。"""
+    h._signed_auth(body)
+    import pool
+    st = pool.settings(h.app)
+    st["candidates"] = h.app.store.pool_members(50) if st["acceptEnabled"] else []
+    h._ok(**st)
+
+
+def api_pool_contribute(h: Handler, body: bytes) -> None:
+    """自愿上传：功德值一律取服务端权威计数，客户端不能自己报数。"""
+    user, uid = h._signed_auth(body)
+    if not h.app.pool_window.allow("u:" + str(uid)):
+        raise ApiError(429, "RATE_LIMITED", "上传过于频繁，请稍后再试")
+    import pool
+    if not pool.accept_enabled(h.app):
+        raise ApiError(403, "POOL_DISABLED", "服务端未开启匹配池接收")
+    count, _rev = h.app.store.get_count(uid)
+    live = h.app.store.pool_recent_taps(uid, 300)
+    h.app.store.pool_upsert(user["username"], count, live)
+    st = pool.settings(h.app)
+    h._ok(merit=count, liveTaps=live, members=st["members"])
+
+
+def api_pool_leave(h: Handler, body: bytes) -> None:
+    """撤销同意：按签名身份删掉池里自己的那一条，不留下历史。"""
+    user, _uid = h._signed_auth(body)
+    h.app.store.pool_remove(user["username"])
+    h._ok(left=True)
 
 
 def api_reset(h: Handler, body: bytes) -> None:
@@ -1239,6 +1285,9 @@ ROUTES = {
     ("GET", "/api/v1/app/download"): api_app_download,
     ("GET", "/api/v1/count"): api_count,
     ("GET", "/api/v1/profile"): api_profile,
+    ("GET", "/api/v1/pool/stats"): api_pool_stats,
+    ("POST", "/api/v1/pool/contribute"): api_pool_contribute,
+    ("POST", "/api/v1/pool/leave"): api_pool_leave,
     ("POST", "/api/v1/auth/login"): api_login,
     ("POST", "/api/v1/auth/logout"): api_logout,
     ("POST", "/api/v1/auth/renew"): api_renew,

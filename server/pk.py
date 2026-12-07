@@ -85,7 +85,8 @@ def _query(h) -> dict:
 def api_pk_create(h, body: bytes) -> None:
     user, uid = h._signed_auth(body)
     data = h._parse_json(body)
-    signal = _normalize_signal(data.get("signal") or {})
+    # 隐私硬规则：GPS / Wi-Fi / 蓝牙一律不入库，即使老客户端仍然发过来也丢掉
+    signal = _normalize_signal({})
     code = "".join(secrets.choice(CODE_ALPHABET) for _ in range(6))
     rid = h.app.store.pk_create(uid, code, signal)
     h.app.store.audit("pk_create", user["username"], h._client_ip(), "room=%s" % code)
@@ -112,8 +113,8 @@ def api_pk_join(h, body: bytes) -> None:
         raise PKError(409, "ROOM_BUSY", "对局已经开始")
     if room["status"] != "waiting":
         raise PKError(409, "ROOM_CLOSED", "房间已结束或已解散")
-    # 挑战者的匹配信号（GPS / Wi-Fi / 蓝牙名）随加入一并上传，供后台与核对使用
-    guest_signal = _normalize_signal(data.get("signal") or {})
+    # 隐私硬规则：加入房间也不保存任何位置/网络信号
+    guest_signal = _normalize_signal({})
     if not h.app.store.pk_join(int(room["id"]), uid, guest_signal):
         raise PKError(409, "JOIN_FAILED", "加入失败（房间可能刚被占用）")
     _cos = h.app.store.shop_cosmetics(int(uid))
@@ -129,12 +130,9 @@ def api_pk_nearby(h, body: bytes) -> None:
     phase=any 随机匹配 —— 返回全部等待中的房间（附近排前）。"""
     user, uid = h._signed_auth(body)
     q = _query(h)
-    sig = {"ssids": [s for s in (q.get("ssids") or "").split(",") if s][:40]}
-    if q.get("lat") and q.get("lng"):
-        sig["gps"] = [q.get("lat"), q.get("lng")]
-    if q.get("bt"):
-        sig["btName"] = q.get("bt")
-    rooms = h.app.store.pk_nearby(uid, _normalize_signal(sig),
+    # 隐私硬规则：GPS / Wi-Fi / 蓝牙一律不参与匹配、不入库。
+    # 老客户端即使仍把信号塞进 query，这里也直接丢弃，只保留基础房间匹配。
+    rooms = h.app.store.pk_nearby(uid, _normalize_signal({}),
                                   any_phase=(q.get("phase") == "any"))
     h._ok(rooms=rooms)
 

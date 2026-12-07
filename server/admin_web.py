@@ -486,14 +486,26 @@ def api_settings(h, body: bytes) -> None:
     """
     _authorize(h)
     import auth_mode
+    import pool as pool_mod
     if h.command == "GET":
-        h._ok(**auth_mode.masked_settings(h.app))
+        out = auth_mode.masked_settings(h.app)
+        out.update(pool_mod.settings(h.app))
+        fb = h.app.cfg.get("feedback") if isinstance(h.app.cfg.get("feedback"), dict) else {}
+        out["adminVisible"] = bool(fb.get("adminVisible", True))
+        h._ok(**out)
         return
     data = _json_body(h, body)
     try:
         st = auth_mode.save(h.app,
                             mode_value=str(data.get("mode") or "") or None,
                             sms_updates=data.get("sms") if isinstance(data.get("sms"), dict) else None)
+        pool_updates = data.get("pool")
+        if isinstance(pool_updates, dict):
+            st.update(pool_mod.save(h.app, pool_updates))
+        else:
+            st.update(pool_mod.settings(h.app))
+        fb = h.app.cfg.get("feedback") if isinstance(h.app.cfg.get("feedback"), dict) else {}
+        st["adminVisible"] = bool(fb.get("adminVisible", True))
     except ValueError as exc:
         raise AdminError(400, "BAD_SETTINGS", str(exc))
     except Exception as exc:
@@ -703,6 +715,7 @@ def api_users(h, body: bytes) -> None:
         out.append({
             "id": u["id"],
             "username": u["username"],
+            "userNo": u["user_no"] if "user_no" in u.keys() else "",
             "status": u["status"],
             "count": u["count"],
             "coins": u.get("coins", 0),
@@ -1045,7 +1058,9 @@ def api_user_detail(h, body: bytes) -> None:
             "deviceId": s["device_id"][:16],
         })
     h._ok(
-        user={"id": uid, "username": user["username"], "status": user["status"],
+        user={"id": uid, "username": user["username"],
+              "userNo": user["user_no"] if "user_no" in user.keys() else "",
+              "status": user["status"],
               "count": user["count"], "coins": _coins_of(app, uid), "rev": user["rev"],
               "createdAt": user["created_at"], "lastSeen": user["last_seen"],
               "note": user["note"], "phone": user["phone"],

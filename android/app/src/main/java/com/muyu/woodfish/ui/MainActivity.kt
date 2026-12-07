@@ -45,6 +45,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvSync: TextView
     private lateinit var tvCombo: TextView
     private lateinit var tvMeta: TextView
+    private lateinit var tvWear: TextView
     private lateinit var blessingLayer: FrameLayout
     private lateinit var chipSound: TextView
     private lateinit var chipBless: TextView
@@ -107,6 +108,21 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** 匹配池：用户同意后每 5 分钟上传一次实时敲击次数（服务端自己算功德）。 */
+    private val poolTick = object : Runnable {
+        override fun run() {
+            if (localMode || isFinishing || isDestroyed) return
+            if (Cfg.poolOptIn) {
+                Thread {
+                    val s = SessionStore.load()
+                    val k = SessionStore.activation()?.let { com.muyu.woodfish.core.Identity.of(it) }
+                    if (s != null && k != null) runCatching { Api.poolContribute(s, k) }
+                }.start()
+            }
+            ui.postDelayed(this, 300_000L)
+        }
+    }
+
     /** 推送轮询：5 分钟一次，管理员点完「推送」不至于等太久。 */
     private val pushTick = object : Runnable {
         override fun run() {
@@ -142,6 +158,7 @@ class MainActivity : AppCompatActivity() {
         tvSync = findViewById(R.id.tvSync)
         tvCombo = findViewById(R.id.tvCombo)
         tvMeta = findViewById(R.id.tvMeta)
+        tvWear = findViewById(R.id.tvWear)
         blessingLayer = findViewById(R.id.blessingLayer)
         chipSound = findViewById(R.id.chipSound)
         chipBless = findViewById(R.id.chipBless)
@@ -255,6 +272,8 @@ class MainActivity : AppCompatActivity() {
                 pollPush()
                 ui.removeCallbacks(pushTick)
                 ui.postDelayed(pushTick, Updater.PUSH_POLL_MS)
+                ui.removeCallbacks(poolTick)
+                ui.postDelayed(poolTick, 300_000L)
                 // 商店买完回来，金币数与皮肤立刻刷新
                 rebaseCoins()
                 renderCoinBadge(animate = false)
@@ -274,6 +293,7 @@ class MainActivity : AppCompatActivity() {
         super.onPause()
         ui.removeCallbacks(heartbeatTick)
         ui.removeCallbacks(pushTick)
+        ui.removeCallbacks(poolTick)
         // 自动敲击只在看得见的时候跑：切后台、锁屏一律停，免得在兜里偷偷加功德
         if (autoOn) stopAuto(silent = true)
         // 离开界面前把攒着的敲击送出去，别让它一直躺在本地
@@ -564,6 +584,7 @@ class MainActivity : AppCompatActivity() {
             chipAuto.setTextColor(0xFFF3E9D6.toInt())
         }
         tvMeta.text = "$sound · $bless · $style"
+        tvWear.text = "穿戴　${ShopKit.name(Cfg.shopSkin).ifBlank { "经典檀木" }} / ${ShopKit.name(Cfg.shopScene).ifBlank { "夜色" }}"
     }
 
     /**
@@ -656,7 +677,7 @@ class MainActivity : AppCompatActivity() {
             -1
         ) { index ->
             when (index) {
-                0 -> showProfileMenu()
+                0 -> startActivity(android.content.Intent(this, ProfileActivity::class.java))
                 1 -> startActivity(android.content.Intent(this, FeedbackActivity::class.java))
                 2 -> showDiagnostics()
                 3 -> checkUpdateNow()
@@ -675,8 +696,13 @@ class MainActivity : AppCompatActivity() {
         val k = SessionStore.activation()?.let {
             com.muyu.woodfish.core.Identity.of(it)
         } ?: run { toast("本机没有私钥，请重新登录"); return }
-        Sheet.pick(this, "个人信息 · ${s.username}",
-            listOf("修改用户名", "修改密码"), -1) { i ->
+        val info = listOfNotNull(
+            "用户名　${s.username}",
+            "编　号　${Cfg.userNo.ifBlank { "—" }}",
+            "手机号　${Cfg.phoneMasked.ifBlank { "—" }}"
+        )
+        Sheet.pick(this, "个人信息",
+            listOf("修改用户名", "修改密码"), -1, { i ->
             when (i) {
                 0 -> {
                     val et = android.widget.EditText(this).apply {
@@ -709,7 +735,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 1 -> changePasswordFlow(s, k)
             }
-        }
+        }, info)
     }
 
     private fun changePasswordFlow(s: com.muyu.woodfish.core.Session,
@@ -970,10 +996,8 @@ class MainActivity : AppCompatActivity() {
                     rebaseCoins(st.taps.toLong(), st.coins)
                     renderCoinBadge(animate = false)
                     woodfish.setSkin(ShopKit.palette(Cfg.shopSkin), ShopKit.motif(Cfg.shopSkin))
-                    if (changed) {
-                        refreshChips()
-                        showBlessing()
-                    }
+                    refreshChips()   // 天幕/皮肤名也要跟着服务端装备刷新
+                    if (changed) showBlessing()
                 }
             }
         }.start()
@@ -990,6 +1014,8 @@ class MainActivity : AppCompatActivity() {
                 val d = result.getOrNull() ?: return@post
                 val internal = d.optBoolean("internal", false)
                 Cfg.lastUserInternal = internal
+                Cfg.userNo = d.optString("userNo", Cfg.userNo)
+                Cfg.phoneMasked = d.optString("phoneMasked", Cfg.phoneMasked)
                 Cfg.lastLoginIp = d.optString("clientIp", Cfg.lastLoginIp)
                 Cfg.lastLoginHome = d.optBoolean("homeNet", Cfg.lastLoginHome)
                 findViewById<TextView>(R.id.tvDevWatermark).visibility =

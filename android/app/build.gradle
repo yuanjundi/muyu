@@ -9,6 +9,8 @@ def serverUrl = project.findProperty('muyu.serverUrl') ?: ''
 def certPin = project.findProperty('muyu.certPin') ?: ''
 // lockServer=true：把服务器地址和证书指纹固化进包，客户端不给修改入口（编译版）
 def lockServer = (project.findProperty('muyu.lockServer') ?: 'false').toString().toLowerCase() == 'true'
+// personal（默认）= 自己的签名；universal = 通用包签名
+def signingName = (project.findProperty('muyu.signing') ?: 'personal').toString().toLowerCase()
 
 android {
     namespace 'com.muyu.woodfish'
@@ -27,7 +29,11 @@ android {
 
     signingConfigs {
         release {
-            storeFile file("../keystore/muyu-release.jks")
+            // personal = 自己的包，CN=yuanjundi，能覆盖线上已装版本；
+            // universal = 通用包，CN=Muyu Woodfish，给别人全新安装用。
+            // 3.0.7 首次发布把两者混用，导致覆盖安装签名冲突。
+            storeFile file(signingName == "universal"
+                ? "../keystore/muyu-release.jks" : "../keystore/yuanjundi-release.jks")
             storePassword project.findProperty('muyu.storePassword') ?: ''
             keyAlias project.findProperty('muyu.keyAlias') ?: 'muyu'
             keyPassword project.findProperty('muyu.keyPassword') ?: ''

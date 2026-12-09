@@ -41,6 +41,65 @@ a{color:var(--gold);text-decoration:none}
 .login-box button:active{transform:translateY(1px)}
 .login-err{color:var(--red);font-size:13px;margin-top:12px;min-height:20px;text-align:center}
 
+/* ---------- 初始化向导（首次进后台） ---------- */
+.setup{min-height:100%;display:flex;align-items:center;justify-content:center;padding:24px}
+.setup-box{
+  width:100%;max-width:620px;background:var(--panel);border:1px solid var(--line);
+  border-radius:20px;padding:40px 42px 30px;box-shadow:0 28px 70px rgba(0,0,0,.55);
+}
+.setup-brand{text-align:center;margin-bottom:6px}
+.setup-brand h1{font-size:21px;font-weight:600;letter-spacing:.14em;color:var(--gold)}
+.setup-brand .sub{color:var(--muted);font-size:12px;letter-spacing:.2em;margin-top:8px}
+.setup-steps{display:flex;align-items:center;justify-content:center;gap:0;margin:28px 0 30px}
+.setup-steps .dot{
+  width:26px;height:26px;border-radius:50%;border:1px solid var(--line);color:var(--muted);
+  display:flex;align-items:center;justify-content:center;font-size:12px;background:#0f0c09;
+}
+.setup-steps .dot.on{border-color:var(--gold);color:#241a08;background:var(--gold);font-weight:600}
+.setup-steps .dot.done{border-color:var(--gold-dim);color:var(--gold);background:transparent}
+.setup-steps .bar{width:56px;height:1px;background:var(--line)}
+.setup-steps .bar.done{background:var(--gold-dim)}
+.setup-pane{min-height:250px}
+.setup-pane h2{font-size:16px;font-weight:600;color:var(--text);margin-bottom:10px;letter-spacing:.04em}
+.setup-pane p.lead{color:var(--muted);font-size:13px;line-height:1.75;margin-bottom:18px}
+.setup-field{margin-bottom:14px}
+.setup-field label{display:block;font-size:12px;color:var(--muted);margin-bottom:6px;letter-spacing:.06em}
+.setup-field input{
+  width:100%;padding:11px 13px;border-radius:10px;border:1px solid var(--line);
+  background:#0f0c09;color:var(--text);font-size:14px;outline:none;
+}
+.setup-field input:focus{border-color:var(--gold-dim)}
+.setup-field .hint{font-size:11px;color:var(--muted);margin-top:5px}
+.setup-choice{display:flex;gap:12px;flex-wrap:wrap;margin-top:6px}
+.setup-opt{
+  flex:1;min-width:220px;border:1px solid var(--line);border-radius:14px;padding:16px 18px;
+  cursor:pointer;background:#0f0c09;transition:border-color .15s,background .15s;
+}
+.setup-opt:hover{border-color:var(--gold-dim)}
+.setup-opt.sel{border-color:var(--gold);background:#1b150d}
+.setup-opt .t{font-size:14px;color:var(--text);font-weight:600;margin-bottom:6px}
+.setup-opt .d{font-size:12px;color:var(--muted);line-height:1.65}
+.setup-opt .tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:6px;
+  border:1px solid var(--line);color:var(--muted);margin-left:6px}
+.setup-opt.sel .tag{border-color:var(--gold-dim);color:var(--gold)}
+.setup-list{font-size:12.5px;color:var(--muted);line-height:1.9;margin:6px 0 0 2px}
+.setup-list b{color:var(--text);font-weight:500}
+.setup-actions{display:flex;gap:12px;margin-top:26px;padding-top:20px;border-top:1px solid var(--line)}
+.setup-actions .spacer{flex:1}
+.setup-btn{
+  padding:11px 26px;border-radius:10px;border:1px solid var(--line);cursor:pointer;
+  background:transparent;color:var(--muted);font-size:14px;
+}
+.setup-btn:hover{color:var(--gold);border-color:var(--gold-dim)}
+.setup-btn.primary{
+  border:0;background:linear-gradient(180deg,#e9c274,#c99a44);color:#241a08;font-weight:600;
+  letter-spacing:.06em;
+}
+.setup-btn.primary:disabled{opacity:.5;cursor:not-allowed}
+.setup-btn.primary:active{transform:translateY(1px)}
+.setup-err{color:var(--red);font-size:13px;margin-top:14px;min-height:20px;text-align:center}
+.setup-done-icon{text-align:center;font-size:46px;color:var(--gold);margin:6px 0 14px}
+
 /* ---------- 布局 ---------- */
 #app{max-width:1120px;margin:0 auto;padding:0 20px 60px}
 header{display:flex;align-items:center;gap:14px;padding:22px 0 14px;border-bottom:1px solid var(--line)}
@@ -183,6 +242,95 @@ body.glass nav button.on{
 </head>
 <body>
 
+<!-- ================= 初始化向导 ================= -->
+<div id="setup" class="setup hidden">
+  <div class="setup-box">
+    <div class="setup-brand">
+      <h1>电子木鱼</h1>
+      <div class="sub">首 次 初 始 化</div>
+    </div>
+
+    <div class="setup-steps" id="setupSteps">
+      <div class="dot on" data-step="1">1</div>
+      <div class="bar" data-bar="1"></div>
+      <div class="dot" data-step="2">2</div>
+      <div class="bar" data-bar="2"></div>
+      <div class="dot" data-step="3">3</div>
+      <div class="bar" data-bar="3"></div>
+      <div class="dot" data-step="4">4</div>
+    </div>
+
+    <!-- 第 1 步：欢迎 -->
+    <div class="setup-pane" data-pane="1">
+      <h2>欢迎使用电子木鱼</h2>
+      <p class="lead">这是你第一次启动服务端。接下来用三步完成初始化，之后就能登录后台、生成手机端管理 App 的安装包。</p>
+      <div class="setup-list">
+        <div>· 设置一个后台管理账号和密码</div>
+        <div>· 决定是否加入全国匹配池</div>
+        <div>· 完成后自动登录后台</div>
+      </div>
+      <p class="lead" style="margin-top:16px">
+        初始化只能在<strong>电脑浏览器</strong>里做一次。手机端管理 App 在此之前无法登录，也不提供初始化入口。
+      </p>
+    </div>
+
+    <!-- 第 2 步：账号密码 -->
+    <div class="setup-pane hidden" data-pane="2">
+      <h2>设置后台账号密码</h2>
+      <p class="lead">这个账号用于登录网页后台和手机端管理 App，请记牢。密码用 PBKDF2 加密存储，忘了只能改配置文件重置。</p>
+      <div class="setup-field">
+        <label>管理员账号</label>
+        <input id="setupUser" type="text" value="admin" autocomplete="username" autocapitalize="none" spellcheck="false">
+        <div class="hint">2-32 位字母、数字、下划线、点或横线</div>
+      </div>
+      <div class="setup-field">
+        <label>密码</label>
+        <input id="setupPwd" type="password" placeholder="至少 10 位" autocomplete="new-password">
+      </div>
+      <div class="setup-field">
+        <label>确认密码</label>
+        <input id="setupPwd2" type="password" placeholder="再输一遍" autocomplete="new-password">
+      </div>
+    </div>
+
+    <!-- 第 3 步：匹配池 -->
+    <div class="setup-pane hidden" data-pane="3">
+      <h2>是否加入全国匹配池</h2>
+      <p class="lead">加入后，本服务端的用户会出现在全国匹配池里，和别人一起排 PK、找合奏。只上传四项：<b>用户名、历史功德、最近 5 分钟敲击次数、IP 归属省份</b>。</p>
+      <p class="lead" style="margin-top:-6px">同步到总服务器的数据不含 GPS、Wi-Fi、蓝牙。这三样只在本服务器内用于「匹配附近的人」排序，不会外传。随时可以在后台「设置 → 全网匹配池」里改。</p>
+      <div class="setup-choice">
+        <div class="setup-opt sel" data-pool="1">
+          <div class="t">加入全国匹配池<span class="tag">推荐</span></div>
+          <div class="d">能和全国用户匹配，人多、匹配快。只上传上面列的四项基础数据。</div>
+        </div>
+        <div class="setup-opt" data-pool="0">
+          <div class="t">先不加入</div>
+          <div class="d">只在本服务端内部匹配。之后想开可以在后台设置里打开。</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 第 4 步：完成 -->
+    <div class="setup-pane hidden" data-pane="4">
+      <div class="setup-done-icon">✓</div>
+      <h2 style="text-align:center">初始化完成</h2>
+      <p class="lead" style="text-align:center">后台已经就绪，现在可以登录管理了。手机端管理 App 的安装包可以在后台「设置 → 客户端安装包」里生成。</p>
+      <div class="setup-list" style="margin-top:14px">
+        <div>· 账号：<b id="doneUser">—</b></div>
+        <div>· 全国匹配池：<b id="donePool">—</b></div>
+      </div>
+    </div>
+
+    <div class="setup-err" id="setupErr"></div>
+
+    <div class="setup-actions">
+      <button class="setup-btn hidden" id="setupBack">上一步</button>
+      <div class="spacer"></div>
+      <button class="setup-btn primary" id="setupNext">开 始</button>
+    </div>
+  </div>
+</div>
+
 <!-- ================= 登录 ================= -->
 <div id="login" class="login hidden">
   <form class="login-box" id="loginForm">
@@ -241,8 +389,9 @@ body.glass nav button.on{
       <div class="muted" style="font-size:12px;margin-bottom:10px">
         勾选后，客户端会在用户本人同意的前提下上传<b>用户名、历史功德、最近 5 分钟敲击次数</b>，
         以及根据请求 IP 解析出的<b>省份</b>，用于扩大匹配池、显示对手属地。
-        不上传 GPS、Wi-Fi、蓝牙、手机号、编号、设备指纹或逐次敲击明细；
-        用户可随时在客户端撤销同意。功德与实时敲击以服务端计数为准。
+        <b>同步到总服务器的数据不含 GPS、Wi-Fi、蓝牙</b>——这三样只在本服务器内
+        用于「匹配附近的人」排序，不会外传。手机号、编号、设备指纹、逐次敲击明细一律不上传。
+        功德与实时敲击以服务端计数为准。
       </div>
       <label class="f" style="display:flex;align-items:center;gap:8px;cursor:pointer">
         <input type="checkbox" id="poolUpload"> 允许客户端上传至匹配池
@@ -748,7 +897,9 @@ function renderUsers(){
         (u.internal ? ' <span class="tag" style="border-color:#E3B661;color:#E3B661">内部</span>' : '') +
         (u.note ? '<div class="muted" style="font-size:11px">' + esc(u.note) + '</div>' : '') + '</td>' +
       '<td class="num">' + (u.userNo ? esc(u.userNo) : '<span class="muted">—</span>') + '</td>' +
-      '<td>' + (u.status === "active" ? '<span class="tag">正常</span>' : '<span class="tag off">停用</span>') + '</td>' +
+      '<td>' + (u.status === "active" ? '<span class="tag">正常</span>' : '<span class="tag off">停用</span>') +
+        (u.bannedUntil && u.bannedUntil * 1000 > Date.now()
+          ? ' <span class="tag off" title="连点器封禁，' + fmtTime(u.bannedUntil) + ' 解除">封禁中</span>' : '') + '</td>' +
       '<td class="right num">' + fmtNum(u.count) +
         '<div class="muted" style="font-size:11px">◎' + fmtNum(u.coins || 0) + '</div></td>' +
       '<td class="right num">' + (u.today ? fmtNum(u.today) : '<span class="muted">0</span>') + '</td>' +
@@ -756,6 +907,8 @@ function renderUsers(){
       '<td>' + (u.version ? esc(u.version) : '<span class="muted">—</span>') + '</td>' +
       '<td class="right num hide-sm">' + (u.devices || 0) + '</td>' +
       '<td class="right"><div class="ops" style="justify-content:flex-end">' +
+        (u.bannedUntil && u.bannedUntil * 1000 > Date.now()
+          ? '<button data-act="unban" data-u="' + esc(u.username) + '">解封</button>' : '') +
         '<button data-act="otp" data-u="' + esc(u.username) + '">验证码</button>' +
         '<button data-act="adjust" data-u="' + esc(u.username) + '">功德</button>' +
         '<button data-act="coins" data-u="' + esc(u.username) + '">金币</button>' +
@@ -866,6 +1019,26 @@ async function onUserAction(act, name, value){
       document.querySelectorAll("#modalBody button[data-coin]").forEach(b =>
         b.addEventListener("click", () => { $("#coinDelta").value = b.dataset.coin; hint(); }));
       hint();
+      return;
+    }
+    if (act === "unban"){
+      const u = usersCache.find(x => x.username === name) || {};
+      const left = u.bannedUntil ? Math.max(0, u.bannedUntil * 1000 - Date.now()) : 0;
+      const hours = Math.ceil(left / 3600000);
+      modal("解除封禁 · " + name,
+        '<div class="muted" style="line-height:1.8">该账号因检测到连点器被封禁' +
+        (hours ? '，约 <b class="gold">' + hours + '</b> 小时后自动解除' : '') + '。<br>' +
+        '当前累计判定 <b class="gold">' + (u.cheatCount || 0) + '</b> 次。' +
+        '解除后会同时把判定次数归零，让他重新开始。</div>',
+        [{ text: "取消", cls: "ghost", fn: closeModal },
+         { text: "确认解除", cls: "", fn: async () => {
+            try {
+              await api("/admin/api/user/unban", { method: "POST", json: { username: name } });
+              closeModal();
+              toast(name + " 已解除封禁");
+              loadUsers();
+            } catch(e) { toast(e.message, true); }
+         } }]);
       return;
     }
     if (act === "internal"){
@@ -1859,8 +2032,117 @@ setInterval(() => {
 
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
 
-// 首次进入：先试 summary，401 会自动切登录页
+/* ---------------- 首次初始化向导 ---------------- */
+(function () {
+  const el = id => document.getElementById(id);
+  let step = 1;          // 1 欢迎 / 2 账号密码 / 3 匹配池 / 4 完成
+  let poolOpt = 1;       // 1 = 加入，0 = 不加入
+  let done = false;      // 已完成，向导按钮变成「进入后台」
+
+  function showSetup() {
+    document.getElementById("setup").classList.remove("hidden");
+    document.getElementById("login").classList.add("hidden");
+    document.getElementById("app").classList.add("hidden");
+  }
+
+  function paint() {
+    document.querySelectorAll("#setupSteps .dot").forEach(d => {
+      const n = Number(d.dataset.step);
+      d.classList.toggle("on", n === step);
+      d.classList.toggle("done", n < step);
+    });
+    document.querySelectorAll("#setupSteps .bar").forEach(b => {
+      b.classList.toggle("done", Number(b.dataset.bar) < step);
+    });
+    document.querySelectorAll("#setup .setup-pane").forEach(p => {
+      p.classList.toggle("hidden", Number(p.dataset.pane) !== step);
+    });
+    el("setupBack").classList.toggle("hidden", step === 1 || step === 4);
+    const next = el("setupNext");
+    if (step === 1) next.textContent = "开 始";
+    else if (step === 2) next.textContent = "下一步";
+    else if (step === 3) next.textContent = "完成初始化";
+    else next.textContent = "进入后台";
+    next.disabled = false;
+    el("setupErr").textContent = "";
+  }
+
+  function err(msg) { el("setupErr").textContent = msg || ""; }
+
+  async function submitSetup() {
+    const user = el("setupUser").value.trim();
+    const pwd = el("setupPwd").value;
+    const pwd2 = el("setupPwd2").value;
+    if (!user) { err("请填写管理员账号"); return; }
+    if (pwd.length < 10) { err("密码至少 10 位"); return; }
+    if (pwd !== pwd2) { err("两次输入的密码不一致"); return; }
+    el("setupNext").disabled = true;
+    try {
+      const res = await fetch("/admin/api/setup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Muyu-Admin": "1" },
+        body: JSON.stringify({ username: user, password: pwd, poolOptIn: !!poolOpt })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok === false) {
+        throw new Error(data.message || ("初始化失败（" + res.status + "）"));
+      }
+      el("doneUser").textContent = user;
+      el("donePool").textContent = poolOpt ? "已加入" : "未加入";
+      step = 4; done = true; paint();
+    } catch (e) {
+      err(e.message || "初始化失败");
+      el("setupNext").disabled = false;
+    }
+  }
+
+  document.querySelectorAll("#setup .setup-opt").forEach(o => {
+    o.addEventListener("click", () => {
+      document.querySelectorAll("#setup .setup-opt").forEach(x => x.classList.remove("sel"));
+      o.classList.add("sel");
+      poolOpt = Number(o.dataset.pool);
+    });
+  });
+
+  el("setupNext").addEventListener("click", () => {
+    if (step === 4) { location.reload(); return; }
+    if (step === 2) {
+      // 只做本地校验，不提交；真正提交放在第 3 步（连池选项一起）
+      const user = el("setupUser").value.trim();
+      const pwd = el("setupPwd").value;
+      const pwd2 = el("setupPwd2").value;
+      if (!user) { err("请填写管理员账号"); return; }
+      if (pwd.length < 10) { err("密码至少 10 位"); return; }
+      if (pwd !== pwd2) { err("两次输入的密码不一致"); return; }
+      step = 3; paint(); return;
+    }
+    if (step === 3) { submitSetup(); return; }
+    step += 1; paint();
+  });
+
+  el("setupBack").addEventListener("click", () => {
+    if (step > 1) { step -= 1; paint(); }
+  });
+
+  // 对外暴露：启动时先查状态
+  window.__muyuSetup = {
+    check: async function () {
+      try {
+        const res = await fetch("/admin/api/setup/status");
+        const data = await res.json().catch(() => ({}));
+        if (data && data.needed) { showSetup(); paint(); return true; }
+      } catch (e) { /* 网络异常就按未初始化处理，交给用户刷新 */ }
+      return false;
+    }
+  };
+})();
+
+// 首次进入：先查是否需要初始化；需要就走向导，否则试 summary（401 会切登录页）
 (async () => {
+  try {
+    const needSetup = window.__muyuSetup && await window.__muyuSetup.check();
+    if (needSetup) return;
+  } catch (e) { /* 查状态失败就当已初始化，走正常登录流程 */ }
   try {
     await loadSummary();
     showApp();

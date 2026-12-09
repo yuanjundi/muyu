@@ -150,13 +150,95 @@ def _gen_password() -> str:
 
 
 def ensure_credentials(app) -> tuple[str, str] | None:
-    """首次启动生成默认账号 + 随机密码；返回明文（只这一次），之后返回 None。"""
-    if _read_meta(app) is not None:
-        return None
-    user = DEFAULT_ADMIN_USER
-    password = _gen_password()
-    _write_meta(app, user, password, pwdv=1)
-    return user, password
+    """兼容旧调用：不再自动生成密码。通用版改由首次进后台的初始化向导设置。
+
+    返回 None 表示没有"日志密码"这回事了；调用方不要再去日志里找密码。
+    """
+    return None
+
+
+def setup_needed(app) -> bool:
+    """是否需要初始化向导：还没有后台凭证就是 True。"""
+    return _read_meta(app) is None
+
+
+# 初始化向导允许的账号字符集（和 set_credentials 一致）
+SETUP_USER_RE = USERNAME_RE
+SETUP_MIN_PASSWORD = 10
+
+
+def setup_validate(username: str, password: str) -> None:
+    if not SETUP_USER_RE.match(username or ""):
+        raise AdminError(400, "BAD_USERNAME", "账号只能是 2-32 位字母、数字、下划线、点或横线")
+    if len(password) < SETUP_MIN_PASSWORD:
+        raise AdminError(400, "WEAK_PASSWORD",
+                         "密码至少 %d 位，建议字母+数字混合" % SETUP_MIN_PASSWORD)
+    if len(password) > 200:
+        raise AdminError(400, "BAD_PASSWORD", "密码过长")
+
+
+def setup_complete(app, username: str, password: str, pool_opt_in: bool) -> tuple[str, int]:
+    """原子完成初始化：写凭证 + 写匹配池选项 + 建会话。
+
+    只在 setup_needed() 为真时允许；已初始化后再调用一律拒绝，防止被人重新设密码。
+    """
+    if not setup_needed(app):
+        raise AdminError(409, "ALREADY_SETUP", "后台已经初始化过了")
+    setup_validate(username, password)
+    # 先写配置（匹配池），再写凭证；两步都成功后建会话。
+    # 匹配池选项写失败就整个失败，不会留下"有账号但没选池"的半吊子状态。
+    import auth_mode
+    import pool as pool_mod
+    new = json.loads(json.dumps(app.cfg))
+    p = new.get("match_pool")
+    if not isinstance(p, dict):
+        p = {}
+        new["match_pool"] = p
+    p["uploadEnabled"] = bool(pool_opt_in)
+    auth_mode._write_config(app, new)
+    app.cfg.clear()
+    app.cfg.update(new)
+    _write_meta(app, username, password, pwdv=1)
+    app.store.audit("admin_setup", username, "web",
+                    "pool=%s" % ("on" if pool_opt_in else "off"))
+    return make_session(app)
+
+
+def api_setup_status(h, body: bytes) -> None:
+    """GET /admin/api/setup/status —— 前端据此决定显示向导还是登录框。"""
+    _guard_client(h)
+    h._ok(needed=setup_needed(h.app),
+          minPassword=SETUP_MIN_PASSWORD,
+          serverTime=int(time.time()))
+
+
+def api_setup(h, body: bytes) -> None:
+    """POST /admin/api/setup —— 首次初始化的唯一入口。
+
+    无需登录（此时还没有账号），但：
+      * 已初始化后直接 409；
+      * 每 IP 限流，防暴力刷接口；
+      * 必须带 X-Muyu-Admin: 1，和登录接口一致。
+    """
+    app = h.app
+    ip = h._client_ip()
+    _guard_client(h)
+    if not setup_needed(app):
+        raise AdminError(409, "ALREADY_SETUP", "后台已经初始化过了")
+    if (h.headers.get("X-Muyu-Admin") or "") != "1":
+        raise AdminError(403, "CSRF", "缺少管理请求标记")
+    if not app.admin_window.allow("setup:" + ip):
+        raise AdminError(429, "RATE_LIMITED", "操作太频繁，请 10 分钟后再试")
+    data = _json_body(h, body)
+    username = str(data.get("username") or "").strip()
+    password = str(data.get("password") or "")
+    pool_opt_in = bool(data.get("poolOptIn", False))
+    token, expires = setup_complete(app, username, password, pool_opt_in)
+    h._send_json(200, {"ok": True, "user": username, "poolOptIn": pool_opt_in,
+                       "serverTime": int(time.time()), "expiresAt": expires},
+                 extra_headers=[("Set-Cookie",
+                                 f"{ADMIN_COOKIE}={token}; Path=/; HttpOnly; Secure; "
+                                 f"SameSite=Strict; Max-Age={expires - int(time.time())}")])
 
 
 def current_user(app) -> str:
@@ -755,8 +837,24 @@ def api_users(h, body: bytes) -> None:
             "online": _online_flag(u["last_seen"], now),
             "note": u["note"],
             "phone": u["phone"],
+            # 3.1.0：连点器封禁状态（bannedUntil > now 表示在封禁中）
+            "cheatCount": int(u["cheat_count"] or 0) if "cheat_count" in u.keys() else 0,
+            "bannedUntil": int(u["banned_until"] or 0) if "banned_until" in u.keys() else 0,
         })
     h._ok(users=out, serverTime=now)
+
+
+def api_user_unban(h, body: bytes) -> None:
+    """3.1.0：解除连点器封禁（清空封禁到期时间，同时把作弊计数归零）。"""
+    _authorize(h)
+    data = _json_body(h, body)
+    name = str(data.get("username") or "").strip()
+    user = _user_or_404(h.app, name)
+    ok = h.app.store.user_unban(int(user["id"]))
+    if not ok:
+        raise AdminError(404, "NOT_FOUND", "账号不存在")
+    h.app.store.audit("user_unban", name, h._client_ip(), "cheat ban cleared")
+    h._ok(username=name, bannedUntil=0, cheatCount=0)
 
 
 def api_user_internal(h, body: bytes) -> None:

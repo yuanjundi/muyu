@@ -228,13 +228,29 @@ object Api {
     /**
      * 查附近等待中的房间。phase: "nearby" 只返回附近（同WiFi/同蓝牙/GPS≤5km），
      * "any" 随机匹配 —— 返回全部等待中的房间（附近排前）。
+     *
+     * 隐私边界（2026-12-09 修正）：经纬度、Wi-Fi SSID、蓝牙名只发给本台服务器，
+     * 用于「匹配附近的人」排序。服务端存的是 round(坐标,2) 粗化值与 SSID 哈希，
+     * 不会随全网匹配池同步到总服务器。之前这里被砍成只传 phase，导致
+     * 服务端 pk_nearby 的 isNearby 恒 false，附近匹配永远空转 60 秒。
      */
     fun pkNearby(session: Session, key: IdentityKey, lat: Double?, lng: Double?,
                  ssids: List<String>, btName: String? = null,
                  phase: String = "nearby"): JSONObject {
-        // 隐私硬规则：经纬度 / Wi-Fi SSID / 蓝牙名一律不进 URL，服务端也按空信号处理。
         val parts = mutableListOf<String>()
         if (phase == "any") parts.add("phase=any")
+        if (ssids.isNotEmpty()) {
+            parts.add("ssids=" + ssids.take(40).joinToString(",") {
+                java.net.URLEncoder.encode(it, "UTF-8")
+            })
+        }
+        if (lat != null && lng != null) {
+            parts.add("lat=$lat")
+            parts.add("lng=$lng")
+        }
+        if (!btName.isNullOrBlank()) {
+            parts.add("bt=" + java.net.URLEncoder.encode(btName, "UTF-8"))
+        }
         val q = if (parts.isEmpty()) "" else "?" + parts.joinToString("&")
         // query 不参与签名，签名只覆盖路径
         return request("GET", "/api/v1/pk/nearby", null, session.username, key,
@@ -320,6 +336,11 @@ object Api {
 
     fun pkCancel(session: Session, key: IdentityKey, roomId: Long): JSONObject =
         request("POST", "/api/v1/pk/cancel", JSONObject().put("roomId", roomId),
+            session.username, key, session.token)
+
+    /** 3.1.0：被判定连点器后主动退出房间（判对方胜）。 */
+    fun pkKick(session: Session, key: IdentityKey, roomId: Long): JSONObject =
+        request("POST", "/api/v1/pk/kick", JSONObject().put("roomId", roomId),
             session.username, key, session.token)
 
     // ---- 多人合奏（服务器中继 + 服务端时钟锚定） ----

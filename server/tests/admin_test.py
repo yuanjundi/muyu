@@ -330,6 +330,30 @@ def main() -> int:
         st, otp2 = client.j("POST", "/admin/api/user/otp", {"username": "test_user"})
         check("重发验证码 200", st == 200 and len(otp2.get("otp", "")) == 6, str(otp2)[:120])
 
+        print("\n[3b] 连点器封禁与后台解封（3.1.0）")
+        # 直接写库造一个"已封禁"的账号（业务链路在 pk_test 里覆盖）
+        import sqlite3 as _sq3
+        def _q(stmt, args=()):
+            c = _sq3.connect(cfg["db_path"])
+            try:
+                row = c.execute(stmt, args).fetchone()
+                c.commit()
+                return row
+            finally:
+                c.close()
+        _q("UPDATE users SET cheat_count=3, banned_until=? WHERE username='test_user'",
+           (int(time.time()) + 86400,))
+        st, ul = client.j("GET", "/admin/api/users")
+        row = next((u for u in ul.get("users", []) if u["username"] == "test_user"), {})
+        check("用户列表带封禁字段", int(row.get("bannedUntil") or 0) > int(time.time()), str(row)[:180])
+        check("用户列表带作弊次数", int(row.get("cheatCount") or 0) == 3, str(row.get("cheatCount")))
+        st, un = client.j("POST", "/admin/api/user/unban", {"username": "test_user"})
+        check("解封 → 200 且清零", st == 200 and int(un.get("bannedUntil") or 0) == 0, str(un)[:140])
+        left = _q("SELECT cheat_count, banned_until FROM users WHERE username='test_user'")
+        check("库里封禁与计数都已归零", tuple(left) == (0, 0), str(left))
+        st, un2 = client.j("POST", "/admin/api/user/unban", {"username": "nobody-here"})
+        check("解封不存在账号 → 404", st == 404, str(st))
+
         print("\n[4] 客户端登录 + 心跳 + 敲击上报")
         st, login = client.j("POST", "/admin/api/login",
                              {"username": admin_user, "password": pwd})  # 重登拿 cookie

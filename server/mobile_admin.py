@@ -178,9 +178,15 @@ def require_token(h) -> None:
     ip = h._client_ip()
     if getattr(h, "_mobile_ok", False):
         return          # 同一次请求里被调用多次（例如改密码内部又走 _authorize）
+    # 先确认是木鱼管理 App：非 App 请求一律 403，不给它探测服务端状态的机会。
+    _client_guard(h)
+    # 初始化之前手机端一律不可用：没有账号密码，任何令牌都不可能有效。
+    # 给专门的错误码，App 据此提示"请先在电脑网页后台完成初始化"。
+    if admin_web.setup_needed(app):
+        raise admin_web.AdminError(409, "SETUP_REQUIRED",
+                                   "服务端尚未初始化，请先用电脑打开网页后台完成设置")
     if not _api_window.allow("ip:" + ip):
         raise admin_web.AdminError(429, "RATE_LIMITED", "请求过于频繁，请稍后再试")
-    _client_guard(h)
 
     token = _bearer(h)
     if not token or len(token) < 20:
@@ -240,7 +246,12 @@ def wrap(fn):
 def login(h, body: bytes) -> None:
     app = h.app
     ip = h._client_ip()
+    # 先确认是木鱼管理 App（非 App 一律 403，不暴露服务端状态）
     _client_guard(h)
+    # 再判断是否已初始化：手机端禁止初始化，也接受不了登录。
+    if admin_web.setup_needed(app):
+        raise admin_web.AdminError(409, "SETUP_REQUIRED",
+                                   "服务端尚未初始化，请先用电脑打开网页后台完成设置")
     if not _login_window.allow("ip:" + ip):
         raise admin_web.AdminError(429, "RATE_LIMITED", "尝试次数过多，请 10 分钟后再试")
     left = _locked("ip:" + ip)

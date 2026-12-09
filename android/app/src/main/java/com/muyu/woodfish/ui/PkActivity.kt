@@ -105,6 +105,8 @@ class PkActivity : AppCompatActivity() {
     private var eventsRunning = false
     private var finishedAnnounced = false
     private var settling = false            // 60 秒后的结算缓冲窗：锁输入、只等服务器汇总
+    /** 连点器弹窗只弹一次，避免每批击打都弹 */
+    private var autoclickerShown = false
 
     // 匹配状态
     private var myRoomId = 0L            // 匹配时自己挂出的房间
@@ -701,6 +703,11 @@ class PkActivity : AppCompatActivity() {
                 sendingHits = false
                 if (isFinishing || isDestroyed) return@post
                 val ok = res != null && res.optBoolean("ok", true)
+                // 3.1.0：服务端判连点器 -> 弹窗，用户点确定后退出房间（判对方胜）
+                if (res != null && res.optBoolean("flagged", false)) {
+                    showAutoclickerDialog(res)
+                    return@post
+                }
                 if (ok) {
                     val cnt = res?.optInt("count") ?: 0
                     if (cnt > serverHits) serverHits = cnt
@@ -715,6 +722,49 @@ class PkActivity : AppCompatActivity() {
                     ui.removeCallbacks(hitRetry)
                     ui.postDelayed(hitRetry, 900)
                 }
+            }
+        }.start()
+    }
+
+    /**
+     * 3.1.0：连点器提示。不可取消，点「确定」后自己退出房间并判对方胜。
+     * 累计到上限会顺带说明封禁。
+     */
+    private fun showAutoclickerDialog(res: org.json.JSONObject) {
+        if (isFinishing || isDestroyed) return
+        if (autoclickerShown) return
+        autoclickerShown = true
+        val count = res.optInt("cheatCount", 0)
+        val limit = res.optInt("cheatLimit", 3)
+        val bannedUntil = res.optLong("bannedUntil", 0L)
+        val banned = bannedUntil > System.currentTimeMillis() / 1000
+        val msg = buildString {
+            append("检测到异常连点（节奏过于均匀），本局成绩无效。\n\n")
+            append("已判定 ${count}/${limit} 次。")
+            if (banned) {
+                append("\n\n已达到上限，账号被限制匹配 24 小时，")
+                append("联系管理员可在后台提前解除。")
+            } else {
+                append("\n再累计 ${limit - count} 次将被限制匹配一天。")
+            }
+            append("\n\n点击「确定」退出本局，对手判胜。")
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("连点器检测")
+            .setMessage(msg)
+            .setCancelable(false)
+            .setPositiveButton("确定") { _, _ -> kickForAutoclicker() }
+            .show()
+    }
+
+    private fun kickForAutoclicker() {
+        val s = session; val k = key; val rid = roomId
+        if (s == null || k == null || rid == 0L) { finish(); return }
+        Thread {
+            runCatching { Api.pkKick(s, k, rid) }
+            ui.post {
+                toast("已退出本局，对手判胜")
+                finish()
             }
         }.start()
     }
@@ -1088,9 +1138,29 @@ class PkActivity : AppCompatActivity() {
     }
 
     private fun collectSignal(): JSONObject {
-        // 隐私硬规则：GPS / Wi-Fi / 蓝牙一律不上传。只保留空信号对象，
-        // 让旧调用点照样工作，但网络请求里不再出现任何位置或网络标识。
-        return JSONObject()
+        // 隐私边界（2026-12-09 修正）：
+        //   · GPS 粗化坐标 / Wi-Fi SSID / 蓝牙名 —— 只发给**本台服务器**，
+        //     用于「匹配附近的人」排序（同网、同蓝牙、5km 内），服务端存的是
+        //     round(坐标, 2) 的粗化值，不保存精确位置。
+        //   · 这三样**不会**随全网匹配池同步到总服务器：pool.forward_contribution
+        //     只带 username / merit / liveTaps / province 四项。
+        //   · 手机号、编号、设备指纹仍然不上传。
+        // 之前这里被改成 return JSONObject()，导致服务端 pk_nearby 的
+        // isNearby 恒为 false，附近匹配永远空转 60 秒后才随机匹配。
+        val sig = JSONObject()
+        runCatching {
+            val ssids = nearbySsids()
+            if (ssids.isNotEmpty()) sig.put("ssids", JSONArray(ssids))
+        }
+        runCatching {
+            lastKnownLocation()?.let { (lat, lng) ->
+                sig.put("gps", JSONArray().put(lat).put(lng))
+            }
+        }
+        runCatching {
+            bluetoothName()?.let { sig.put("btName", it) }
+        }
+        return sig
     }
 
     /** 本机蓝牙名（Android 12+ 需要 BLUETOOTH_CONNECT，没权限就返回 null，不影响匹配）。 */

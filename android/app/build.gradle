@@ -22,8 +22,8 @@ android {
         applicationId "com.muyu.woodfish"
         minSdk 26
         targetSdk 34
-        versionCode 63
-        versionName "3.0.9"
+        versionCode 64
+        versionName "3.1.0"
         buildConfigField "String", "DEFAULT_SERVER_URL", "\"${serverUrl}\""
         buildConfigField "String", "CERT_PIN_SHA256", "\"${certPin}\""
         buildConfigField "boolean", "LOCK_SERVER", "${lockServer}"

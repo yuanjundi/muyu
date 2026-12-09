@@ -304,15 +304,16 @@ class App:
         self.tls_info: dict = {}
         self.started_at = int(time.time())
         self.stats = {"requests": 0, "bad_sig": 0, "replay": 0, "rate_limited": 0}
-        # 首次启动生成后台账号 + 密码，只在日志里出现这一次（后台里可以改）
-        generated = admin_web.ensure_credentials(self)
-        if generated:
-            user, password = generated
+        # 通用版：首次启动不再生成随机密码。管理员打开网页后台后走向导，
+        # 自己设账号密码，最后一页选择是否加入全国匹配池。
+        # 初始化之前手机端管理 App 一律不可用（没有凭证，也没有安装包可生成）。
+        if admin_web.setup_needed(self):
             self.logger.warning("=" * 58)
-            self.logger.warning("  后台管理首次启动，已生成账号：%s", user)
-            self.logger.warning("  初始密码：%s", password)
-            self.logger.warning("  入口：飞牛桌面 → 木鱼管理（经网关鉴权）")
-            self.logger.warning("  登录后请立刻在右上角「账号密码」里换掉")
+            self.logger.warning("  后台尚未初始化")
+            self.logger.warning("  请用电脑浏览器打开：http://<服务器IP>:%s/admin",
+                                (cfg.get("admin") or {}).get("http_port", 28444))
+            self.logger.warning("  首次进入会启动初始化向导：设置账号密码 → 选择是否加入匹配池")
+            self.logger.warning("  初始化完成后，才能登录后台、生成手机端管理 App 安装包")
             self.logger.warning("=" * 58)
 
     def prune_loop(self) -> None:
@@ -1306,6 +1307,7 @@ ROUTES = {
     ("GET", "/api/v1/pk/nearby"): pk_mod.api_pk_nearby,
     ("POST", "/api/v1/pk/hit"): pk_mod.api_pk_hit,
     ("POST", "/api/v1/pk/hits"): pk_mod.api_pk_hits,
+    ("POST", "/api/v1/pk/kick"): pk_mod.api_pk_kick,
     ("GET", "/api/v1/pk/state"): pk_mod.api_pk_state,
     ("POST", "/api/v1/pk/ready"): pk_mod.api_pk_ready,
     ("POST", "/api/v1/pk/cancel"): pk_mod.api_pk_cancel,
@@ -1334,6 +1336,8 @@ ROUTES = {
 
     # 后台管理（同一个端口，/admin）
     ("GET", "/admin"): admin_web.page,
+    ("GET", "/admin/api/setup/status"): admin_web.api_setup_status,
+    ("POST", "/admin/api/setup"): admin_web.api_setup,
     ("POST", "/admin/api/login"): admin_web.api_login,
     ("POST", "/admin/api/logout"): admin_web.api_logout,
     ("POST", "/admin/api/password"): admin_web.api_password,
@@ -1356,6 +1360,7 @@ ROUTES = {
     ("POST", "/admin/api/user/status"): admin_web.api_user_status,
     ("GET", "/admin/api/user/detail"): admin_web.api_user_detail,
     ("POST", "/admin/api/user/delete"): admin_web.api_user_delete,
+    ("POST", "/admin/api/user/unban"): admin_web.api_user_unban,
     ("POST", "/admin/api/user/internal"): admin_web.api_user_internal,
     ("POST", "/admin/api/user/adjust"): admin_web.api_user_adjust,
     ("POST", "/admin/api/user/coins"): admin_web.api_user_coins,

@@ -80,25 +80,30 @@ def ensure_cert(cfg: dict) -> None:
     log(f"生成自签证书（CN={DOMAIN}）—— 客户端需要信任这张证书或使用 pin")
 
 
-def ensure_admin_password() -> None:
+def ensure_admin(cfg: dict) -> None:
+    """后台账号初始化。
+
+    通用版不再在日志里生成随机密码 —— 首次打开网页后台会进入初始化向导，
+    由用户自己设置账号密码，并在最后一页选择是否加入全国匹配池。
+    只有显式传入 MUYU_ADMIN_PASSWORD 时才沿用"环境变量直设密码"这种无人值守方式。
+    """
     path = os.path.join(DATA, "admin.json")
     if os.path.isfile(path):
         log("沿用已有后台账号")
         return
-    pwd = ADMIN_PASS
-    if not pwd:
-        alphabet = string.ascii_letters + string.digits
-        pwd = "".join(secrets.choice(alphabet) for _ in range(16))
-        log("首次启动，已随机生成后台密码（请立刻保存）：")
-        log("  后台账号：admin")
-        log(f"  后台密码：{pwd}")
-    else:
-        log("使用环境变量里的后台密码")
+    if not ADMIN_PASS:
+        port = ((cfg.get("admin") or {}).get("http_port")) or 28444
+        log("后台尚未初始化 —— 请用电脑浏览器打开网页后台完成首次设置")
+        log(f"    入口：http://<服务器IP>:{port}/admin")
+        log("    向导会依次让你：设置账号密码 → 选择是否加入全国匹配池")
+        log("    初始化之前，手机端管理 App 无法登录（也没有安装包可生成）")
+        return
+    log("使用环境变量 MUYU_ADMIN_PASSWORD 设置后台密码")
     here = os.path.dirname(os.path.abspath(__file__))
     server = os.path.join(os.path.dirname(here), "server", "admin.py")
     r = subprocess.run([sys.executable, server, "--config",
                         os.path.join(DATA, "config.json"),
-                        "set-password", pwd, "--user", "admin"],
+                        "set-password", ADMIN_PASS, "--user", "admin"],
                        capture_output=True, text=True)
     if r.returncode != 0:
         log("设置后台密码失败：" + (r.stdout + r.stderr)[:400])
@@ -109,7 +114,7 @@ def main() -> int:
     ensure_dirs()
     cfg = ensure_config()
     ensure_cert(cfg)
-    ensure_admin_password()
+    ensure_admin(cfg)
     mode = (cfg.get("auth") or {}).get("mode", "")
     if mode:
         log(f"登录方式：{mode}")

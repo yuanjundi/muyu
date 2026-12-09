@@ -215,6 +215,9 @@ class PKStoreMixin:
             "secondsLeft": max(0, int(r["ends_at"]) - now) if r["status"] == "active" else 0,
             "settling": settling, "settleLeftMs": settle_left_ms,
             "isHost": int(uid) == int(r["host_uid"]),
+            # 3.1.0：判胜方（连点器踢出时写死对方；0 = 按击打数比大小）
+            "winnerUid": int(r["winner_uid"]) if "winner_uid" in r.keys() else 0,
+            "kickedUid": int(r["kicked_uid"]) if "kicked_uid" in r.keys() else 0,
         }
 
     def pk_finish(self, room_id: int) -> None:
@@ -391,3 +394,83 @@ class PKStoreMixin:
         conn.execute("UPDATE pk_rooms SET status='cancelled' WHERE id=?", (int(room_id),))
         conn.commit()
         return True
+
+    # ------------------------------------------------------------------
+    # 3.1.0：连点器处罚（累计 3 次封一天 + 后台解封）
+    # ------------------------------------------------------------------
+
+    CHEAT_LIMIT = 3              # 累计多少次判罚触发封禁
+    BAN_SECONDS = 86400         # 封禁时长：一天
+
+    def cheat_strike(self, uid: int, room_id: int = 0) -> tuple[int, int]:
+        """记一次连点器判定，返回 (累计次数, 封禁到期时间)。
+
+        同一局只记一次：一旦这局已判过，后续每一击不再重复累加
+        （否则匀速机器连打十击会瞬间凑满 3 次封号）。
+        """
+        uid = int(uid)
+        now = int(time.time())
+        conn = self._conn()
+        if room_id:
+            r = self.pk_room(room_id)
+            if r is not None:
+                side = ("host" if uid == int(r["host_uid"])
+                        else ("guest" if uid == int(r["guest_uid"]) else ""))
+                col = ("cheat_flagged_" + side) if side else ""
+                if col and col in r.keys():
+                    if int(r[col] or 0):
+                        # 本局已经记过：不再累加，直接回当前状态
+                        return self.ban_state(uid)
+                    conn.execute("UPDATE pk_rooms SET %s=1 WHERE id=?" % col, (int(room_id),))
+        conn.execute("UPDATE users SET cheat_count=cheat_count+1 WHERE id=?", (uid,))
+        row = conn.execute(
+            "SELECT cheat_count, banned_until FROM users WHERE id=?", (uid,)).fetchone()
+        count = int(row["cheat_count"]) if row else 0
+        banned = int(row["banned_until"] or 0) if row else 0
+        if count >= self.CHEAT_LIMIT and banned <= now:
+            banned = now + self.BAN_SECONDS
+            conn.execute("UPDATE users SET banned_until=? WHERE id=?", (banned, uid))
+        conn.commit()
+        return count, banned
+
+    def ban_state(self, uid: int) -> tuple[int, int]:
+        """返回 (连点器累计次数, 封禁到期时间戳)。"""
+        row = self._conn().execute(
+            "SELECT cheat_count, banned_until FROM users WHERE id=?", (int(uid),)).fetchone()
+        if row is None:
+            return 0, 0
+        return int(row["cheat_count"] or 0), int(row["banned_until"] or 0)
+
+    def is_banned(self, uid: int) -> tuple[bool, int]:
+        """(是否在封禁中, 剩余秒数)。"""
+        _, banned = self.ban_state(uid)
+        left = banned - int(time.time())
+        return (left > 0), max(0, left)
+
+    def user_unban(self, uid: int) -> bool:
+        """后台解封：清空封禁到期时间，并把连点器计数归零（重新做人）。"""
+        conn = self._conn()
+        cur = conn.execute(
+            "UPDATE users SET banned_until=0, cheat_count=0 WHERE id=?", (int(uid),))
+        conn.commit()
+        return cur.rowcount > 0
+
+    def pk_kick(self, room_id: int, uid: int) -> int:
+        """把 uid 踢出房间并判负，返回胜者 uid（0 = 没踢成）。
+
+        只有已经配上对手的房间才谈得上「判剩下一人胜」。
+        """
+        r = self.pk_room(room_id)
+        if r is None:
+            return 0
+        uid = int(uid)
+        host, guest = int(r["host_uid"]), int(r["guest_uid"])
+        if uid not in (host, guest) or not guest:
+            return 0
+        winner = guest if uid == host else host
+        conn = self._conn()
+        conn.execute(
+            "UPDATE pk_rooms SET status='finished', winner_uid=?, kicked_uid=? WHERE id=? "
+            "AND status IN ('waiting','ready','active')", (winner, uid, int(room_id)))
+        conn.commit()
+        return winner

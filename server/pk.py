@@ -82,11 +82,24 @@ def _query(h) -> dict:
     return {k: v[0] for k, v in raw.items() if v}
 
 
+def _ensure_not_banned(h, uid: int) -> None:
+    """3.1.0：连点器累计 3 次封一天，封禁期间禁止建房 / 加入 / 参与匹配。"""
+    banned, left = h.app.store.is_banned(uid)
+    if not banned:
+        return
+    hours = max(1, int(left // 3600) + (1 if left % 3600 else 0))
+    raise PKError(403, "BANNED",
+                  "检测到连点器，账号已被限制匹配，约 %d 小时后解除（可在后台提前解封）" % hours)
+
+
 def api_pk_create(h, body: bytes) -> None:
     user, uid = h._signed_auth(body)
+    _ensure_not_banned(h, uid)
     data = h._parse_json(body)
-    # 隐私硬规则：GPS / Wi-Fi / 蓝牙一律不入库，即使老客户端仍然发过来也丢掉
-    signal = _normalize_signal({})
+    # 隐私边界（2026-12-09 修正）：GPS 粗化坐标 / Wi-Fi SSID 哈希 / 蓝牙名只留在本服务器，
+    # 用于「匹配附近的人」排序；不会随全网匹配池同步到总服务器（池只带四项）。
+    # 之前这里被改成 _normalize_signal({})，导致所有房间 signal 为空、附近匹配永远空转。
+    signal = _normalize_signal(data.get("signal") or {})
     code = "".join(secrets.choice(CODE_ALPHABET) for _ in range(6))
     rid = h.app.store.pk_create(uid, code, signal)
     h.app.store.audit("pk_create", user["username"], h._client_ip(), "room=%s" % code)
@@ -102,6 +115,7 @@ def api_pk_create(h, body: bytes) -> None:
 
 def api_pk_join(h, body: bytes) -> None:
     user, uid = h._signed_auth(body)
+    _ensure_not_banned(h, uid)
     data = h._parse_json(body)
     code = str(data.get("code") or "").strip().upper()
     if not re.match(r"^[A-Z0-9]{4,16}$", code):
@@ -129,6 +143,7 @@ def api_pk_nearby(h, body: bytes) -> None:
     """匹配两级策略：phase=nearby 只返回附近的人（同WiFi/同蓝牙/GPS≤5km）；
     phase=any 随机匹配 —— 返回全部等待中的房间（附近排前）。"""
     user, uid = h._signed_auth(body)
+    _ensure_not_banned(h, uid)
     q = _query(h)
     # 隐私硬规则：GPS / Wi-Fi / 蓝牙一律不参与匹配、不入库。
     # 老客户端即使仍把信号塞进 query，这里也直接丢弃，只保留基础房间匹配。
@@ -157,7 +172,19 @@ def api_pk_hit(h, body: bytes) -> None:
 
     ok, reason = _anti_cheat(h.app, rid, uid, interval_ms)
     if not ok:
-        h._ok(accepted=False, reason=reason, count=0, flagged=(reason == "AUTOCLICKER"))
+        if reason == "AUTOCLICKER":
+            # 3.1.0：连点器判定要记账。累计满 3 次封一天，
+            # 客户端拿到 flagged=True 就弹窗，用户点确定后调 /pk/kick 主动退出。
+            cheat_count, banned_until = h.app.store.cheat_strike(uid, rid)
+            app_store = h.app.store
+            app_store.audit("pk_autoclicker", user["username"], h._client_ip(),
+                            "room=%s count=%s banned=%s" % (rid, cheat_count, banned_until))
+            h._ok(accepted=False, reason=reason, count=0, flagged=True,
+                  cheatCount=cheat_count,
+                  cheatLimit=app_store.CHEAT_LIMIT,
+                  bannedUntil=banned_until)
+            return
+        h._ok(accepted=False, reason=reason, count=0, flagged=False)
         return
     accepted, count = h.app.store.pk_hit(rid, uid, side, client_ts, max(interval_ms, 0))
     if accepted:
@@ -197,6 +224,7 @@ def api_pk_hits(h, body: bytes) -> None:
 
     ok_items: list[tuple[int, int]] = []
     rejected = 0
+    cheated = False
     for it in raw:
         if not isinstance(it, dict):
             rejected += 1
@@ -207,11 +235,26 @@ def api_pk_hits(h, body: bytes) -> None:
         except (TypeError, ValueError):
             rejected += 1
             continue
-        ok, _reason = _anti_cheat(h.app, rid, uid, itv)
+        ok, reason = _anti_cheat(h.app, rid, uid, itv)
         if not ok:
             rejected += 1
+            if reason == "AUTOCLICKER":
+                cheated = True
             continue
         ok_items.append((ts, max(itv, 0)))
+
+    # 3.1.0：批量里被判定连点器，同样回传 flagged，让客户端弹窗
+    if cheated:
+        cheat_count, banned_until = h.app.store.cheat_strike(uid, rid)
+        h.app.store.audit("pk_autoclicker", user["username"], h._client_ip(),
+                          "room=%s batch count=%s" % (rid, cheat_count))
+        row = h.app.store.pk_room(rid)
+        cur = int(row["host_hits" if side == "host" else "guest_hits"]) if row else 0
+        h._ok(accepted=0, rejected=rejected, count=cur,
+              flagged=True, reason="AUTOCLICKER",
+              cheatCount=cheat_count, cheatLimit=h.app.store.CHEAT_LIMIT,
+              bannedUntil=banned_until)
+        return
 
     if not ok_items:
         h._ok(accepted=0, rejected=rejected, count=0, flagged=False)
@@ -265,11 +308,33 @@ def api_pk_cancel(h, body: bytes) -> None:
     h._ok(cancelled=True)
 
 
+def api_pk_kick(h, body: bytes) -> None:
+    """3.1.0：连点器弹窗里点「确定」后，把自己移出房间并判对方胜。
+
+    只允许把自己踢出去（不能踢别人），避免被当成攻击接口。
+    """
+    user, uid = h._signed_auth(body)
+    data = h._parse_json(body)
+    try:
+        rid = int(data.get("roomId") or 0)
+    except (TypeError, ValueError):
+        rid = 0
+    if rid <= 0:
+        raise PKError(400, "BAD_ROOM", "缺少房间号")
+    winner = h.app.store.pk_kick(rid, uid)
+    if not winner:
+        raise PKError(409, "KICK_FAILED", "房间已结束或不满足踢出条件")
+    h.app.store.audit("pk_kick_autoclicker", user["username"], h._client_ip(),
+                      "room=%s winner=%s" % (rid, winner))
+    h._ok(kicked=True, roomId=rid, winnerUid=winner)
+
+
 ROUTES = {
     ("POST", "/api/v1/pk/create"): api_pk_create,
     ("POST", "/api/v1/pk/join"): api_pk_join,
     ("GET", "/api/v1/pk/nearby"): api_pk_nearby,
     ("POST", "/api/v1/pk/hit"): api_pk_hit,
+    ("POST", "/api/v1/pk/kick"): api_pk_kick,
     ("GET", "/api/v1/pk/state"): api_pk_state,
     ("POST", "/api/v1/pk/ready"): api_pk_ready,
     ("POST", "/api/v1/pk/cancel"): api_pk_cancel,

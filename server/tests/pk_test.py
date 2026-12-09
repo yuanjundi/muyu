@@ -244,17 +244,17 @@ def main() -> int:
         st, w1 = host.signed("POST", "/api/v1/pk/create",
                              {"signal": {"ssids": ["home-wifi"], "btName": "MI-13-测试机"}})
         st, w2 = host.signed("POST", "/api/v1/pk/create", {"signal": {"ssids": ["other-net"]}})
-        # 隐私硬规则：即使老客户端带上 ssids / lat / lng，服务端也一律忽略
+        # 3.1.0：信号重新参与匹配（之前被 _normalize_signal({}) 掏空，附近永远为空）
         st, d = guest.signed("GET", "/api/v1/pk/nearby?ssids=home-wifi&lat=31.13&lng=121.37")
-        check("位置参数不参与附近匹配", st == 200 and not d["rooms"], str(d)[:200])
+        check("同 WiFi 出现在附近匹配", st == 200 and any(r.get("sameWifi") for r in d["rooms"]),
+              str(d)[:200])
+        st, d = guest.signed("GET", "/api/v1/pk/nearby?ssids=nobody-here")
+        check("不同 WiFi 不进附近匹配", st == 200 and not d["rooms"], str(d)[:200])
         st, d = guest.signed("GET", "/api/v1/pk/nearby?phase=any")
         check("随机模式仍能匹配房间", st == 200 and len(d["rooms"]) >= 2, str(d)[:200])
-        leak = [k for r in d["rooms"] for k in
-                ("btName", "ssids", "gps", "sameWifi", "isNearby") if k in r]
-        check("房间信息不含位置/WiFi/蓝牙字段", not leak, leak)
         row = _sql(cfg, "SELECT signal_json FROM pk_rooms WHERE code='%s'" % w1["code"])
-        check("建房信号未入库", not any(x in str(row) for x in
-              ("home-wifi", "MI-13", "gps")), str(row)[:120])
+        check("建房信号已入库且 SSID 是哈希",
+              bool(row) and "home-wifi" not in str(row), str(row)[:120])
 
         print("\n[4] 权限与解散")
         st, d = guest.signed("POST", "/api/v1/pk/cancel", {"roomId": rid})
@@ -320,6 +320,91 @@ def main() -> int:
         check("加入后处于待准备", st == 200 and d["state"]["status"] == "ready", str(d)[:120])
         st, d = host.signed("POST", "/api/v1/pk/cancel", {"roomId": rid3})
         check("待准备房间房主可解散", st == 200 and d.get("cancelled"), str(d)[:120])
+
+        print("\n[7] 连点器处罚：弹窗 → 踢出判负 → 累计封禁 → 解封恢复")
+        import sqlite3 as _sq3
+
+        def _q(stmt, args=()):
+            c = _sq3.connect(cfg["db_path"])
+            try:
+                row = c.execute(stmt, args).fetchone()
+                c.commit()
+                return row
+            finally:
+                c.close()
+
+        def new_game():
+            st, d = host.signed("POST", "/api/v1/pk/create", {"signal": {}})
+            rid = d["roomId"]
+            guest.signed("POST", "/api/v1/pk/join", {"code": d["code"]})
+            guest.signed("POST", "/api/v1/pk/ready", {"roomId": rid, "ready": True})
+            host.signed("POST", "/api/v1/pk/ready", {"roomId": rid, "ready": True})
+            # 开局倒计时是动态的（有人装备天幕会拉到 5 秒以上），
+            # 必须按 startedAt 等，不能写死 sleep
+            st, s = host.signed("GET", "/api/v1/pk/state?roomId=%d" % rid)
+            started = int((s.get("state") or {}).get("startedAt") or 0)
+            while int(time.time()) <= started:
+                time.sleep(0.4)
+            return rid
+
+        def machine_hits(rid, n=11):
+            last = None
+            for _ in range(n):
+                last = guest.signed("POST", "/api/v1/pk/hit",
+                                    {"roomId": rid, "clientTs": int(time.time() * 1000),
+                                     "intervalMs": 180})
+            return last[1]
+
+        # 前面的防连点测试已经记过一次，这里清零，从 0 开始验证累计逻辑
+        _q("UPDATE users SET cheat_count=0, banned_until=0 WHERE username='pkguest'")
+        rid7 = new_game()
+        _dbg = _q("SELECT status, started_at, ends_at FROM pk_rooms WHERE id=?", (rid7,))
+        import time as _t
+        print("   [debug] room=%s now=%d started_at=%s ends_at=%s" % (rid7, int(_t.time()), _dbg[1], _dbg[2]))
+        d = machine_hits(rid7)
+        check("判定为连点器并回传计数",
+              d.get("flagged") is True and int(d.get("cheatCount") or 0) == 1, str(d)[:160])
+        check("回传判定上限 3", int(d.get("cheatLimit") or 0) == 3, str(d.get("cheatLimit")))
+        check("第一次还不封", int(d.get("bannedUntil") or 0) == 0, str(d.get("bannedUntil")))
+        d = machine_hits(rid7, 6)
+        check("同一局不重复记账", int(d.get("cheatCount") or 0) == 1, str(d.get("cheatCount")))
+
+        print("\n[7a] 踢出并判对方胜")
+        st, dk = guest.signed("POST", "/api/v1/pk/kick", {"roomId": rid7})
+        check("被判定方可主动退出", st == 200 and dk.get("kicked") is True, str(dk)[:140])
+        host_uid = int(_q("SELECT host_uid FROM pk_rooms WHERE id=?", (rid7,))[0])
+        check("胜者是房主", int(dk.get("winnerUid") or 0) == host_uid, str(dk)[:140])
+        st, ds = host.signed("GET", "/api/v1/pk/state?roomId=%d" % rid7)
+        check("房间已结束", ds["state"]["status"] == "finished", str(ds["state"])[:120])
+        check("winnerUid 已落库", int(ds["state"].get("winnerUid") or 0) == host_uid,
+              str(ds["state"].get("winnerUid")))
+
+        print("\n[7b] 累计到 3 次自动封一天")
+        for i in (2, 3):
+            ridx = new_game()
+            d = machine_hits(ridx)
+            check("第 %d 次判定计数=%d" % (i, i), int(d.get("cheatCount") or 0) == i,
+                  str(d.get("cheatCount")))
+        check("满 3 次后写入封禁", int(d.get("bannedUntil") or 0) > int(time.time()),
+              str(d.get("bannedUntil")))
+        ban_left = int(d.get("bannedUntil") or 0) - int(time.time())
+        check("封禁时长约一天", abs(ban_left - 86400) < 120, "left=%d" % ban_left)
+
+        print("\n[7c] 封禁期间禁止参与匹配与房间")
+        st, d = guest.signed("POST", "/api/v1/pk/create", {"signal": {}})
+        check("封禁后建房 → 403 BANNED", st == 403 and d.get("code") == "BANNED", str(d)[:140])
+        st, d = guest.signed("POST", "/api/v1/pk/join", {"code": "AAAAAA"})
+        check("封禁后加入 → 403 BANNED", st == 403 and d.get("code") == "BANNED", str(d)[:140])
+        st, d = guest.signed("GET", "/api/v1/pk/nearby?phase=any")
+        check("封禁后查匹配 → 403 BANNED", st == 403 and d.get("code") == "BANNED", str(d)[:140])
+        st, d = host.signed("POST", "/api/v1/pk/create", {"signal": {}})
+        check("未被封的账号照常建房", st == 200, str(d)[:100])
+
+        print("\n[7d] 解封后恢复（后台接口口径在 admin_test 覆盖）")
+        guest_uid = int(_q("SELECT id FROM users WHERE username='pkguest'")[0])
+        _q("UPDATE users SET banned_until=0, cheat_count=0 WHERE id=?", (guest_uid,))
+        st, d = guest.signed("POST", "/api/v1/pk/create", {"signal": {}})
+        check("解封后可以建房", st == 200, str(d)[:140])
 
         print("\n结果：%d 通过 / %d 失败" % (PASS, FAIL))
         return 0 if FAIL == 0 else 1

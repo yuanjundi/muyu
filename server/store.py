@@ -32,7 +32,9 @@ CREATE TABLE IF NOT EXISTS users (
     rev         INTEGER NOT NULL DEFAULT 0,
     created_at  INTEGER NOT NULL,
     last_seen   INTEGER NOT NULL DEFAULT 0,
-    user_no     TEXT NOT NULL DEFAULT ''    -- 专属纯数字编号（100000+id）；搜索/展示用
+    user_no     TEXT NOT NULL DEFAULT '',   -- 专属纯数字编号（100000+id）；搜索/展示用
+    cheat_count INTEGER NOT NULL DEFAULT 0, -- 连点器累计被判定次数（≥3 自动封禁一天）
+    banned_until INTEGER NOT NULL DEFAULT 0 -- 封禁到期时间戳（0 = 未封禁）
 );
 CREATE TABLE IF NOT EXISTS sms_limit (
     phone      TEXT PRIMARY KEY,
@@ -136,7 +138,11 @@ CREATE TABLE IF NOT EXISTS pk_rooms (
     ready_guest INTEGER NOT NULL DEFAULT 0,
     created_at  INTEGER NOT NULL,
     started_at  INTEGER NOT NULL DEFAULT 0,       -- active 时 = 双方就绪时刻 +3（开局倒计时）
-    ends_at     INTEGER NOT NULL DEFAULT 0
+    ends_at     INTEGER NOT NULL DEFAULT 0,
+    winner_uid  INTEGER NOT NULL DEFAULT 0,       -- 3.1.0：判胜方（连点器踢出时写对方；0=按击打数比）
+    kicked_uid  INTEGER NOT NULL DEFAULT 0,       -- 3.1.0：被踢出的作弊方（0=无）
+    cheat_flagged_host INTEGER NOT NULL DEFAULT 0, -- 3.1.0：本局房主已被判连点器（一局只记一次）
+    cheat_flagged_guest INTEGER NOT NULL DEFAULT 0 -- 3.1.0：本局挑战者已被判连点器
 );
 CREATE INDEX IF NOT EXISTS idx_pk_room_status ON pk_rooms(status, created_at);
 CREATE TABLE IF NOT EXISTS pk_hits (
@@ -318,6 +324,20 @@ class Store(PKStoreMixin, ShopStoreMixin):
             conn.execute("ALTER TABLE pk_rooms ADD COLUMN ready_guest INTEGER NOT NULL DEFAULT 0")
         if pcols and "guest_signal_json" not in pcols:
             conn.execute("ALTER TABLE pk_rooms ADD COLUMN guest_signal_json TEXT NOT NULL DEFAULT '{}'")
+        # 3.1.0：连点器累计次数与封禁到期时间（0 = 未封禁）
+        if ucols and "cheat_count" not in ucols:
+            conn.execute("ALTER TABLE users ADD COLUMN cheat_count INTEGER NOT NULL DEFAULT 0")
+        if ucols and "banned_until" not in ucols:
+            conn.execute("ALTER TABLE users ADD COLUMN banned_until INTEGER NOT NULL DEFAULT 0")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_users_banned ON users(banned_until)")
+        if pcols and "winner_uid" not in pcols:
+            conn.execute("ALTER TABLE pk_rooms ADD COLUMN winner_uid INTEGER NOT NULL DEFAULT 0")
+        if pcols and "kicked_uid" not in pcols:
+            conn.execute("ALTER TABLE pk_rooms ADD COLUMN kicked_uid INTEGER NOT NULL DEFAULT 0")
+        if pcols and "cheat_flagged_host" not in pcols:
+            conn.execute("ALTER TABLE pk_rooms ADD COLUMN cheat_flagged_host INTEGER NOT NULL DEFAULT 0")
+        if pcols and "cheat_flagged_guest" not in pcols:
+            conn.execute("ALTER TABLE pk_rooms ADD COLUMN cheat_flagged_guest INTEGER NOT NULL DEFAULT 0")
         jcols = {row["name"] for row in conn.execute("PRAGMA table_info(jam_rooms)")}
         if jcols and "audio_id" not in jcols:
             # 云端曲库音源：合并曲库选中的音频（空 = 用内置木鱼谱）

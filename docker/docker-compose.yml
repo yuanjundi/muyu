@@ -1,7 +1,7 @@
 # 电子木鱼 · 服务端
 #
 #   docker compose up -d --build
-#   docker compose logs -f          # 首次启动会打印随机生成的后台密码
+#   docker compose logs -f          # 首次启动会提示去网页后台完成初始化向导
 #
 # 数据都在 ./data 里（配置、数据库、证书、APK、日志），备份直接打包这个目录。
 services:
@@ -29,7 +29,7 @@ services:
       MUYU_DOMAIN: "localhost"
       # 额外允许的访问地址（逗号分隔），例如家里的内网 IP
       MUYU_EXTRA_HOSTS: ""
-      # 首次启动的后台密码；留空则随机生成并打印在日志里
+      # 无人值守部署可直设后台密码；留空则首次打开网页后台走向导自己设
       MUYU_ADMIN_PASSWORD: ""
 
     healthcheck:

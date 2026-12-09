@@ -145,9 +145,14 @@ def api_pk_nearby(h, body: bytes) -> None:
     user, uid = h._signed_auth(body)
     _ensure_not_banned(h, uid)
     q = _query(h)
-    # 隐私硬规则：GPS / Wi-Fi / 蓝牙一律不参与匹配、不入库。
-    # 老客户端即使仍把信号塞进 query，这里也直接丢弃，只保留基础房间匹配。
-    rooms = h.app.store.pk_nearby(uid, _normalize_signal({}),
+    # 2026-12-09 恢复：这里曾被改成 _normalize_signal({})，附近匹配永远空转。
+    # 三样信号只在本服务器内用于「附近的人」排序，不随匹配池同步到总服务器。
+    sig = {"ssids": [s for s in (q.get("ssids") or "").split(",") if s][:40]}
+    if q.get("lat") and q.get("lng"):
+        sig["gps"] = [q.get("lat"), q.get("lng")]
+    if q.get("bt"):
+        sig["btName"] = q.get("bt")
+    rooms = h.app.store.pk_nearby(uid, _normalize_signal(sig),
                                   any_phase=(q.get("phase") == "any"))
     h._ok(rooms=rooms)
 

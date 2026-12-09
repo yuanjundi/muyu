@@ -751,7 +751,8 @@ class Store(PKStoreMixin, ShopStoreMixin):
         conn = self._conn()
         today = local_midnight()
         users = conn.execute(
-            "SELECT id, username, phone, note, status, internal, count, rev, created_at, last_seen, user_no"
+            "SELECT id, username, phone, note, status, internal, count, rev, created_at, "
+            "last_seen, user_no, cheat_count, banned_until"
             " FROM users ORDER BY id"
         ).fetchall()
         today_rows = conn.execute(

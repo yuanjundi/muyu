@@ -252,7 +252,10 @@ def main() -> int:
         check("不同 WiFi 不进附近匹配", st == 200 and not d["rooms"], str(d)[:200])
         st, d = guest.signed("GET", "/api/v1/pk/nearby?phase=any")
         check("随机模式仍能匹配房间", st == 200 and len(d["rooms"]) >= 2, str(d)[:200])
-        row = _sql(cfg, "SELECT signal_json FROM pk_rooms WHERE code='%s'" % w1["code"])
+        import sqlite3 as _sq3
+        _c = _sq3.connect(cfg["db_path"])
+        row = _c.execute("SELECT signal_json FROM pk_rooms WHERE code=?", (w1["code"],)).fetchone()
+        _c.close()
         check("建房信号已入库且 SSID 是哈希",
               bool(row) and "home-wifi" not in str(row), str(row)[:120])
 

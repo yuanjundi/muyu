@@ -41,22 +41,51 @@ class PKStoreMixin:
 
     def pk_nearby(self, uid: int, signal: dict, limit: int = 8,
                   any_phase: bool = False):
-        """基础匹配：只按等待房间列表，不读取/不下发 GPS、Wi-Fi、蓝牙信息。
+        """any_phase=False 只返回附近的人；True 随机匹配（全部等待房间，附近排前）。
 
-        any_phase=False 时没有位置信号可依据，因此返回空列表（客户端已不再采集这些信号）；
-        any_phase=True 返回最近创建的等待房间。
+        2026-12-09 恢复：这段曾被改成「永远返回空列表」，导致附近匹配永远空转 60 秒。
+        附近判定 = 同 Wi-Fi（SSID 哈希交集）/ 同蓝牙名 / GPS 距离 ≤ 5km。
         """
         rows = self._conn().execute(
             "SELECT * FROM pk_rooms WHERE status='waiting' AND host_uid<>? "
-            "AND created_at>? ORDER BY created_at DESC LIMIT ?",
-            (int(uid), int(time.time()) - 300, max(1, int(limit)))).fetchall()
-        if not any_phase:
-            return []
-        return [{
+            "AND created_at>? ORDER BY created_at DESC LIMIT 64",
+            (int(uid), int(time.time()) - 300)).fetchall()
+        want = set(signal.get("ssids") or [])
+        my_bt = str(signal.get("btName") or "")
+        out = []
+        for r in rows:
+            try:
+                other = json.loads(r["signal_json"] or "{}")
+            except Exception:
+                other = {}
+            common = len(want & set(other.get("ssids") or []))
+            same_bt = bool(my_bt) and my_bt == str(other.get("btName") or "")
+            gps, og = signal.get("gps"), other.get("gps")
+            dist = None
+            if gps and og and len(gps) == 2 and len(og) == 2:
+                # 粗略公里数，只用于排序，不对外暴露精确坐标
+                try:
+                    dist = math.hypot((float(gps[0]) - float(og[0])) * 111,
+                                      (float(gps[1]) - float(og[1])) * 78)
+                except (TypeError, ValueError):
+                    dist = None
+            out.append((r, common, same_bt, dist))
+        # 排序：同 Wi-Fi 数 > 同蓝牙名 > 距离近 > 新房间靠前
+        out.sort(key=lambda x: (-x[1], 0 if x[2] else 1,
+                                x[3] if x[3] is not None else 9999))
+        items = [{
             "id": int(r["id"]), "code": r["code"],
             "host": self._username(int(r["host_uid"])),
+            "sameWifi": common > 0,
+            "sameBt": same_bt,
+            "isNearby": common > 0 or same_bt or (dist is not None and dist <= 5.0),
+            "distanceKm": round(dist, 2) if dist is not None else None,
+            "btName": str(other.get("btName") or "")[:32],
             "createdAt": int(r["created_at"]),
-        } for r in rows]
+        } for r, common, same_bt, dist in out[:limit * 2]]
+        if not any_phase:
+            items = [x for x in items if x["isNearby"]]
+        return items[:limit]
 
     def _username(self, uid: int) -> str:
         row = self._conn().execute(

@@ -1,0 +1,303 @@
+#!/usr/bin/env python3
+"""电子木鱼 · 编译模块入口（v2）
+
+服务端会这样调它：
+
+    python3 build.py <服务器地址> [输出APK路径]
+
+可用环境变量：
+    MUYU_TARGET        app（默认，游戏客户端）| admin（手机端管理后台）
+    MUYU_CACHE_DIR     工具链缓存目录（由服务端提供，跨次编译复用）
+    MUYU_MODULE_DIR    模块目录（你正待着的这个目录）
+    MUYU_SERVER_URL    同第一个参数
+    MUYU_OUT_APK       同第二个参数
+
+工具链不随包分发，首次编译时从云端下载并缓存：
+    JDK 17      Adoptium Temurin
+    Android SDK Google commandline-tools + platforms/build-tools
+    Gradle 8.7  services.gradle.org
+
+国内网络慢的话，可以覆盖这几个地址（服务端 process 环境里设即可）：
+    MUYU_JDK_URL            直接指向 jdk tar.gz
+    MUYU_GRADLE_URL         直接指向 gradle-bin.zip
+    MUYU_SDK_CMDLINE_URL    直接指向 commandlinetools zip
+    MUYU_GRADLE_REPO        依赖仓库镜像，默认 https://maven.aliyun.com/repository/public
+
+只用 Python 标准库，不需要 pip 装任何东西。
+"""
+from __future__ import annotations
+
+import os
+import platform
+import shutil
+import stat
+import subprocess
+import sys
+import tarfile
+import time
+import urllib.request
+import zipfile
+
+JDK_VER = "17"
+GRADLE_VER = "8.7"
+SDK_PLATFORM = os.environ.get("MUYU_SDK_PLATFORM") or "android-34"
+SDK_BUILD_TOOLS = os.environ.get("MUYU_SDK_BUILD_TOOLS") or "34.0.0"
+KEYSTORE_PASS = "muyu-module"
+KEYSTORE_ALIAS = "muyu"
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def log(msg: str) -> None:
+    print("[muyu-module] %s" % msg, flush=True)
+
+
+def die(msg: str, code: int = 1) -> None:
+    print("[muyu-module] 错误：%s" % msg, file=sys.stderr, flush=True)
+    raise SystemExit(code)
+
+
+def _arch() -> str:
+    m = platform.machine().lower()
+    if m in ("aarch64", "arm64"):
+        return "aarch64"
+    return "x64"
+
+
+def _download(url: str, dst: str) -> None:
+    if os.path.isfile(dst) and os.path.getsize(dst) > 1024 * 1024:
+        log("已有缓存：%s（%d MB）" % (os.path.basename(dst),
+                                     os.path.getsize(dst) // 1048576))
+        return
+    os.makedirs(os.path.dirname(dst) or ".", exist_ok=True)
+    part = dst + ".part"
+    log("下载 %s" % url)
+    req = urllib.request.Request(url, headers={"User-Agent": "muyu-builder/2.0"})
+    started = time.time()
+    with urllib.request.urlopen(req, timeout=60) as resp, open(part, "wb") as fh:
+        total = int(resp.headers.get("Content-Length") or 0)
+        got = 0
+        last = 0.0
+        while True:
+            chunk = resp.read(1024 * 512)
+            if not chunk:
+                break
+            fh.write(chunk)
+            got += len(chunk)
+            now = time.time()
+            if now - last > 5:
+                last = now
+                pct = ("%.0f%%" % (got * 100.0 / total)) if total else "?"
+                log("  %d MB / %s（%.0f 秒）" % (got // 1048576, pct, now - started))
+    os.replace(part, dst)
+    log("下载完成：%s（%d MB）" % (os.path.basename(dst), os.path.getsize(dst) // 1048576))
+
+
+def _extract_tar(archive: str, dest: str) -> None:
+    os.makedirs(dest, exist_ok=True)
+    with tarfile.open(archive, "r:*") as tf:
+        tf.extractall(dest)
+
+
+def _extract_zip(archive: str, dest: str) -> None:
+    os.makedirs(dest, exist_ok=True)
+    with zipfile.ZipFile(archive) as zf:
+        zf.extractall(dest)
+
+
+def _find_dir(root: str, marker: str) -> str:
+    """在 root 下找第一个含 marker 的子目录（解压后的顶层目录名不固定）。"""
+    direct = os.path.join(root, marker)
+    if os.path.exists(direct):
+        return root
+    for name in sorted(os.listdir(root)):
+        cand = os.path.join(root, name)
+        if os.path.isdir(cand) and os.path.exists(os.path.join(cand, marker)):
+            return cand
+    return ""
+
+
+def ensure_jdk(cache: str) -> str:
+    jdk = os.path.join(cache, "jdk")
+    if os.path.isfile(os.path.join(jdk, "bin", "javac")):
+        return jdk
+    url = os.environ.get("MUYU_JDK_URL") or (
+        "https://api.adoptium.net/v3/binary/latest/%s/ga/linux/%s/jdk/hotspot/normal/eclipse"
+        % (JDK_VER, _arch()))
+    archive = os.path.join(cache, "jdk.tar.gz")
+    _download(url, archive)
+    log("解压 JDK…")
+    tmp = os.path.join(cache, "_jdk_tmp")
+    shutil.rmtree(tmp, ignore_errors=True)
+    _extract_tar(archive, tmp)
+    base = _find_dir(tmp, "bin")
+    if not base:
+        die("JDK 包里没找到 bin/")
+    shutil.rmtree(jdk, ignore_errors=True)
+    shutil.move(base, jdk)
+    shutil.rmtree(tmp, ignore_errors=True)
+    os.chmod(os.path.join(jdk, "bin", "java"), 0o755)
+    os.chmod(os.path.join(jdk, "bin", "javac"), 0o755)
+    return jdk
+
+
+def ensure_gradle(cache: str) -> str:
+    gradle = os.path.join(cache, "gradle-%s" % GRADLE_VER)
+    if os.path.isfile(os.path.join(gradle, "bin", "gradle")):
+        return gradle
+    url = os.environ.get("MUYU_GRADLE_URL") or (
+        "https://services.gradle.org/distributions/gradle-%s-bin.zip" % GRADLE_VER)
+    archive = os.path.join(cache, "gradle-%s-bin.zip" % GRADLE_VER)
+    _download(url, archive)
+    log("解压 Gradle…")
+    tmp = os.path.join(cache, "_gradle_tmp")
+    shutil.rmtree(tmp, ignore_errors=True)
+    _extract_zip(archive, tmp)
+    base = _find_dir(tmp, "bin")
+    if not base:
+        die("Gradle 包里没找到 bin/")
+    shutil.rmtree(gradle, ignore_errors=True)
+    shutil.move(base, gradle)
+    shutil.rmtree(tmp, ignore_errors=True)
+    os.chmod(os.path.join(gradle, "bin", "gradle"), 0o755)
+    return gradle
+
+
+def ensure_sdk(cache: str, java_home: str) -> str:
+    sdk = os.path.join(cache, "sdk")
+    sdkmanager = os.path.join(sdk, "cmdline-tools", "latest", "bin", "sdkmanager")
+    if not os.path.isfile(sdkmanager):
+        url = os.environ.get("MUYU_SDK_CMDLINE_URL") or (
+            "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip")
+        archive = os.path.join(cache, "cmdline-tools.zip")
+        _download(url, archive)
+        log("解压 Android commandline-tools…")
+        tmp = os.path.join(cache, "_sdk_tmp")
+        shutil.rmtree(tmp, ignore_errors=True)
+        _extract_zip(archive, tmp)
+        base = _find_dir(tmp, "bin")
+        if not base:
+            die("commandline-tools 包里没找到 bin/")
+        os.makedirs(os.path.join(sdk, "cmdline-tools"), exist_ok=True)
+        shutil.rmtree(os.path.join(sdk, "cmdline-tools", "latest"), ignore_errors=True)
+        shutil.move(base, os.path.join(sdk, "cmdline-tools", "latest"))
+        shutil.rmtree(tmp, ignore_errors=True)
+        os.chmod(sdkmanager, 0o755)
+
+    env = dict(os.environ)
+    env["JAVA_HOME"] = java_home
+    env["PATH"] = os.path.join(java_home, "bin") + os.pathsep + env.get("PATH", "")
+    installed = os.path.isdir(os.path.join(sdk, "platforms", SDK_PLATFORM)) and \
+        os.path.isdir(os.path.join(sdk, "build-tools", SDK_BUILD_TOOLS))
+    if not installed:
+        log("安装 SDK 组件：%s / build-tools %s" % (SDK_PLATFORM, SDK_BUILD_TOOLS))
+        subprocess.run([sdkmanager, "--sdk_root=" + sdk, "--licenses"],
+                       input="y\n" * 40, text=True, env=env, check=False,
+                       capture_output=True)
+        proc = subprocess.run([sdkmanager, "--sdk_root=" + sdk,
+                               "platform-tools", "platforms;" + SDK_PLATFORM,
+                               "build-tools;" + SDK_BUILD_TOOLS],
+                              text=True, env=env, capture_output=True)
+        sys.stdout.write(proc.stdout or "")
+        sys.stderr.write(proc.stderr or "")
+        if proc.returncode != 0:
+            die("sdkmanager 安装失败（退出码 %d）" % proc.returncode)
+    return sdk
+
+
+def ensure_keystore(cache: str, java_home: str) -> str:
+    """签名固定，才能覆盖安装。密钥存在缓存里，跨次编译不变。"""
+    ks = os.path.join(cache, "keystore.jks")
+    if os.path.isfile(ks):
+        return ks
+    keytool = os.path.join(java_home, "bin", "keytool")
+    log("生成签名密钥（首次，之后复用）…")
+    proc = subprocess.run([
+        keytool, "-genkeypair", "-noprompt", "-keystore", ks,
+        "-storepass", KEYSTORE_PASS, "-keypass", KEYSTORE_PASS,
+        "-alias", KEYSTORE_ALIAS, "-keyalg", "RSA", "-keysize", "2048",
+        "-validity", "36500", "-dname", "CN=muyu-module, O=muyu, C=CN",
+    ], capture_output=True, text=True)
+    if proc.returncode != 0:
+        die("生成 keystore 失败：%s" % (proc.stderr or proc.stdout)[-400:])
+    return ks
+
+
+def main() -> None:
+    server_url = (sys.argv[1] if len(sys.argv) > 1 else os.environ.get("MUYU_SERVER_URL") or "").strip()
+    out_apk = (sys.argv[2] if len(sys.argv) > 2 else os.environ.get("MUYU_OUT_APK") or "").strip()
+    target = (os.environ.get("MUYU_TARGET") or "app").strip()
+    if not server_url or not out_apk:
+        die("用法：build.py <服务器地址> <输出APK路径>", 2)
+    if target not in ("app", "admin"):
+        die("MUYU_TARGET 只能是 app 或 admin，收到：%s" % target, 2)
+
+    cache = os.environ.get("MUYU_CACHE_DIR") or os.path.join(HERE, ".cache")
+    os.makedirs(cache, exist_ok=True)
+    android = os.path.join(HERE, "android")
+    if not os.path.isdir(android):
+        die("模块里没有 android/ 源码目录")
+
+    log("开始编译：target=%s server=%s" % (target, server_url))
+    java_home = ensure_jdk(cache)
+    gradle = ensure_gradle(cache)
+    sdk = ensure_sdk(cache, java_home)
+    keystore = ensure_keystore(cache, java_home)
+
+    with open(os.path.join(android, "local.properties"), "w", encoding="utf-8") as fh:
+        fh.write("sdk.dir=%s\n" % sdk)
+
+    gradle_home = os.path.join(cache, "gradle-home")
+    os.makedirs(gradle_home, exist_ok=True)
+    repo = os.environ.get("MUYU_GRADLE_REPO") or "https://maven.aliyun.com/repository/public"
+    init_script = os.path.join(cache, "init-repo.gradle")
+    with open(init_script, "w", encoding="utf-8") as fh:
+        fh.write("settingsEvaluated { s ->\n"
+                 "  s.pluginManagement.repositories { maven { url '%s' }; gradlePluginPortal() }\n"
+                 "  s.dependencyResolutionManagement.repositories { maven { url '%s' }; google(); mavenCentral() }\n"
+                 "}\n" % (repo, repo))
+
+    env = dict(os.environ)
+    env.update({
+        "JAVA_HOME": java_home,
+        "ANDROID_HOME": sdk,
+        "ANDROID_SDK_ROOT": sdk,
+        "GRADLE_USER_HOME": gradle_home,
+        "JAVA_TOOL_OPTIONS": "-Dfile.encoding=UTF-8",
+        "PATH": os.path.join(java_home, "bin") + os.pathsep + env.get("PATH", ""),
+    })
+    module = ":app" if target == "app" else ":admin"
+    cmd = [
+        os.path.join(gradle, "bin", "gradle"),
+        "--project-dir", android,
+        "--no-daemon", "--console=plain", "--stacktrace",
+        "-I", init_script,
+        "-Pmuyu.serverUrl=%s" % server_url,
+        "-Pmuyu.lockServer=true",
+        "-Pandroid.injected.signing.store.file=%s" % keystore,
+        "-Pandroid.injected.signing.store.password=%s" % KEYSTORE_PASS,
+        "-Pandroid.injected.signing.key.alias=%s" % KEYSTORE_ALIAS,
+        "-Pandroid.injected.signing.key.password=%s" % KEYSTORE_PASS,
+        "%s:assembleRelease" % module,
+    ]
+    log("执行：%s" % " ".join(cmd[:6]) + " …")
+    proc = subprocess.run(cmd, cwd=android, env=env, text=True,
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    tail = (proc.stdout or "")[-4000:]
+    sys.stdout.write(tail)
+    if proc.returncode != 0:
+        die("Gradle 编译失败（退出码 %d）" % proc.returncode, 3)
+
+    rel = ("app/build/outputs/apk/release/app-release.apk" if target == "app"
+           else "admin/build/outputs/apk/release/admin-release.apk")
+    apk = os.path.join(android, rel)
+    if not os.path.isfile(apk):
+        die("没找到产物 %s" % rel, 4)
+    os.makedirs(os.path.dirname(out_apk) or ".", exist_ok=True)
+    shutil.copyfile(apk, out_apk)
+    os.chmod(out_apk, 0o644)
+    log("完成：%s（%d MB，%s）" % (out_apk, os.path.getsize(out_apk) // 1048576, target))
+
+
+if __name__ == "__main__":
+    main()

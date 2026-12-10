@@ -1,11 +1,10 @@
-# 电子木鱼 · 安卓编译模块
+# 安卓编译模块
 
 **默认不需要它。** 服务端镜像里不带 Android 工具链（否则镜像从 100MB 涨到 2GB）。
 
 不开编译能力时：后台照样能生成安装包，里面是**通用 APK**，装完在登录页手填服务器地址。
 
-想要「装完直接能用」的版本，就在后台传一个编译模块 zip —— 模块自带 JDK + Android SDK +
-Gradle + 源码，服务端解压后现场编译，把服务器地址写进包里。
+想要「装完直接能用」的版本，就在后台「设置 → 安卓编译模块」传一个模块 zip。
 
 ## 两种方式的对比
 
@@ -13,115 +12,69 @@ Gradle + 源码，服务端解压后现场编译，把服务器地址写进包�
 |---|---|---|
 | 服务器地址 | 登录页可填，**之后随时能改** | **编译进包，界面没有修改入口** |
 | 适用场景 | 一个包给多台服务器用 | 只连这一台，装完直接用 |
-| 生成耗时 | 秒出 | 首次 3–15 分钟，之后 1–3 分钟 |
-| 额外磁盘 | 0 | 模块 zip 大小（约 600–900MB） |
+| 生成耗时 | 秒出 | 首次 5–15 分钟，之后 1–3 分钟 |
+| 额外磁盘 | 0 | 模块十几 MB + 工具链缓存约 600MB |
 | 怎么开 | 什么都不用做 | 后台上传模块 zip |
 
-编译版的固化是**在代码层面**做到的，不是藏个输入框：
-
-- 构建时 `make_module.py` 的 `run.sh` 会传 `-Pmuyu.lockServer=true`
-- 生成 `BuildConfig.LOCK_SERVER = true`
-- `Cfg.serverUrl` / `Prefs.server` 在这个标志下**永远返回编译进去的值**，
-  本地写入也被忽略；登录页直接不显示地址输入框
-- 想换服务器，只能重新编一份
-
-服务端每次生成前会检查模块在不在，**装了就用编译、卸了自动退回通用模板**，不用改配置。
-
-## 模块从哪来
-
-在**有 Android 开发环境的机器**上跑一个脚本，把工具链和源码打包成 zip：
-
-```bash
-# 先把仓库 clone 下来（要 android/ 源码）
-git clone git@github.com:yuanjundi/muyu.git
-cd muyu
-
-python3 builder/make_module.py \
-    --jdk    /path/to/jdk-17 \
-    --sdk    "$ANDROID_HOME" \
-    --gradle /path/to/gradle-8.7 \
-    --out    muyu-builder-module.zip
-```
-
-参数说明：
-
-| 参数 | 是什么 |
-|---|---|
-| `--jdk` | JDK 17 的目录（比如 `~/.sdkman/candidates/java/17.0.13-tem`） |
-| `--sdk` | Android SDK 根目录，要有 `platforms/android-34` 和 `build-tools/34.0.0` |
-| `--gradle` | Gradle 8.7 发行版目录（含 `bin/gradle`） |
-| `--no-cache` | 不打包 Gradle 依赖缓存，zip 小一半，但模块首次编译要联网下依赖 |
-
-打出来的 zip 约 600–900MB，结构是：
+## v2 模块长什么样
 
 ```
 muyu-module/
-├── run.sh           编译入口（服务端只认这个）
-├── jdk/             自带 JDK，不依赖宿主机
-├── sdk/             platform + build-tools
-├── gradle/          Gradle 发行版
-├── android/         客户端源码
-└── keystore.jks     自签密钥（签名稳定，可覆盖安装）
+  module.json     可选：{"name": "...", "version": "...", "entry": "build.py"}
+  build.py        入口，服务端执行它：build.py <服务器地址> <输出APK>
+  README.md
+  android/        客户端源码
 ```
 
-`run.sh` 收两个参数（服务器地址、输出 APK 路径），并按环境变量 `MUYU_TARGET` 决定编哪个模块：
+**不再要求自带 JDK / SDK / Gradle。** 入口脚本首次编译时自己下载，缓存到数据目录
+的 `builder-cache/`，第二次起直接复用：
 
-| `MUYU_TARGET` | 编的是 | 产物 |
+| 组件 | 默认来源 | 大小 |
 |---|---|---|
-| `app`（默认） | 游戏客户端 | `app/build/outputs/apk/release/app-release.apk` |
-| `admin` | 手机端管理后台 | `admin/build/outputs/apk/release/admin-release.apk` |
+| JDK 17 Temurin | api.adoptium.net | 180 MB |
+| Android cmdline-tools + platform-34 + build-tools 34.0.0 | dl.google.com | 250 MB |
+| Gradle 8.7 | services.gradle.org | 130 MB |
 
-两个模块用同一个 keystore，所以同一台机器编出来的客户端和管理端签名一致。
+国内网络可以覆盖地址（服务端容器环境变量）：
 
-## 怎么用
+```
+MUYU_JDK_URL=https://mirrors.tuna.tsinghua.edu.cn/Adoptium/...
+MUYU_GRADLE_URL=https://mirrors.cloud.tencent.com/gradle/gradle-8.7-bin.zip
+MUYU_SDK_CMDLINE_URL=https://mirrors.cloud.tencent.com/AndroidSDK/commandlinetools-linux-11076708_latest.zip
+MUYU_GRADLE_REPO=https://maven.aliyun.com/repository/public
+```
 
-1. 打开后台 →「设置」→ 最下面的「安卓编译模块」
-2. 选那个 zip → 点「上传并安装」
-3. 等它解压完（几百 MB，看磁盘速度）
-4. 上面「客户端安装包」的提示会变成「已安装 … 生成安装包时会现场编译」
+## 服务端会先检测 zip，再解压
 
-装好之后，四个按钮都能用：
+上传后先跑一遍 `builder_local.inspect_zip()`，**不写盘、不执行**，只报：
 
-| 按钮 | 编出来的是 |
-|---|---|
-| 生成安装包 | 客户端，地址内置（没模块时自动退回通用） |
-| 只要通用版 | 客户端，通用模板 |
-| 下载手机端后台 APK | 管理端，通用（登录页手填地址） |
-| 编译管理端（地址内置） | 管理端，地址内置（必须有模块） |
+- 包大小 / 解压后大小 / 文件数
+- 入口是哪个文件（`module.json` 指定 → `build.py` → `main.py` → `run.sh` → 唯一的 py）
+- 有没有 `android/` 源码、gradlew、keystore
+- **拦截项**：路径穿越（`../`）、绝对路径、符号链接、单文件超 512MB、
+  压缩炸弹（压缩比 > 200 且解压 > 64MB）、找不到入口 → 直接拒绝安装
+- **提醒项**：包体过大（说明还自带工具链）、旧式 run.sh 模块、没有 keystore
 
-想退回通用模式：点「卸载模块」，立刻生效。
+后台界面上有「检测 zip」按钮，只检测不安装，结果直接显示出来；
+对外接口是 `POST /admin/api/builder/inspect`（需要登录 + `X-Muyu-Admin: 1`）。
 
-## 为什么是上传模块，而不是另起一个容器
+## 签名
 
-单独跑 builder 容器那种做法，要么常驻吃资源，要么每次重新拉依赖，
-部署结构也多一个服务和一个网络。
+首次编译会在 `builder-cache/keystore.jks` 生成一把密钥并**一直复用**，
+所以同一台服务器编出来的包可以覆盖安装。
 
-后台上传模块的好处是**一个部署包搞定**：想要编译能力的人自己加一个 zip，
-不想要的人镜像还是 100MB。模块是静态文件，服务端只负责解压和调 `run.sh`，
-不碰 Android 工具链的细节。
+换服务器、或者清掉 `builder-cache/`，签名就变了，装的时候要先卸载旧版本。
 
-## 安全说明
+## 自己打一个模块
 
-- 模块会以服务进程的身份执行 `run.sh`，**只上传你自己打的包**，别用来源不明的
-- 解压做了路径穿越防护（拒绝 `..`、绝对路径、盘符）；非法包直接拒绝，且不会破坏已装模块
-- 上传体积上限 3GB，单文件上限 4GB
-- 上传接口只在后台口（默认 `127.0.0.1:28444`）暴露，公网口一律 404
+```bash
+python3 builder/make_module.py --out muyu-builder-module-2.0.zip
+```
 
-## 常见问题
+只要 `android/` 源码 + 入口脚本，产物约 0.5 MB（113 个源文件），
+不需要本机装 JDK/SDK。
 
-**上传到一半断了**
-服务端要求带 `Content-Length`（不支持 chunked），断开会丢弃临时文件，重传即可。
+## 兼容旧模块
 
-**编译报 "ANDROID_HOME 无效"**
-`--sdk` 指错了，或者 SDK 里缺 `platforms/android-34`、`build-tools/34.0.0`。
-
-**编译报找不到依赖**
-用了 `--no-cache` 打的包，模块首次编译要联网，机器没外网就会失败。
-换不加 `--no-cache` 的方式重打一个。
-
-**编译要多久**
-首次 3–15 分钟（Gradle 解析依赖），之后 1–3 分钟。服务端超时设的 30 分钟。
-
-**能换自己的签名吗**
-模块里的 `keystore.jks` 是脚本自动生成的自签密钥（口令 `muyu-module`）。
-想要自己的签名，替换这个文件并改 `run.sh` 里的口令即可。
+zip 里只有 `run.sh`、没有 py 的旧模块仍然能装（按 shell 入口执行），
+但它得自带完整工具链，包体 600–900MB。新部署不建议再用。

@@ -467,15 +467,19 @@ body.glass nav button.on{
         <div class="muted" style="font-size:12px;margin-bottom:10px">
           默认镜像不带 Android 工具链（能省 2GB）。想让「生成安装包」直接编出
           <b>已内置服务器地址</b>的 APK，就在这里上传一个编译模块 zip。
+          模块里只要一个 <code>build.py</code> 入口 + <code>android/</code> 源码，
+          JDK / SDK / Gradle 由入口脚本首次编译时自动下载并缓存。
           不传也能用，只是走通用模板、装完要在登录页填地址。
         </div>
         <div class="muted" style="font-size:12px;margin-bottom:7px" id="modStatus">检查中…</div>
         <div class="row">
           <input type="file" id="modFile" accept=".zip" style="max-width:240px">
+          <button class="btn ghost" id="modInspect" style="margin-left:8px">检测 zip</button>
           <button class="btn" id="modUpload" style="margin-left:8px">上传并安装</button>
           <button class="btn ghost" id="modRemove" style="margin-left:8px">卸载模块</button>
         </div>
         <div class="muted" style="font-size:12px;margin-top:8px" id="modHint"></div>
+        <pre id="modInspectOut" class="hidden" style="margin-top:8px;max-height:220px;overflow:auto;font-size:12px;line-height:1.5;white-space:pre-wrap"></pre>
       </div>
     </div>
   </section>
@@ -1344,15 +1348,63 @@ function modSizeText(n){
 function paintModule(mod){
   mod = mod || {};
   if (mod.installed) {
-    $("#modStatus").innerHTML = "✅ 已安装（" + (mod.fileCount || 0) + " 个文件，"
-      + modSizeText(mod.size) + "，装于 " + (mod.installedAt || "—") + "）"
-      + "　— 生成安装包时会现场编译";
+    const cache = (mod.cache && mod.cache.size)
+      ? ("，工具链缓存 " + modSizeText(mod.cache.size)) : "";
+    $("#modStatus").innerHTML = "✅ 已安装：入口 <code>" + (mod.entry || "—") + "</code>"
+      + "（" + (mod.entryKind === "python" ? "py" : "sh") + "，"
+      + (mod.fileCount || 0) + " 个文件，" + modSizeText(mod.size)
+      + "，装于 " + (mod.installedAt || "—") + cache + "）— 生成安装包时会现场编译";
     $("#modRemove").disabled = false;
   } else {
     $("#modStatus").textContent = "未安装 — 生成安装包会用通用模板";
     $("#modRemove").disabled = true;
   }
 }
+
+$("#modInspect").addEventListener("click", () => {
+  const f = $("#modFile").files && $("#modFile").files[0];
+  if (!f) { toast("先选一个 .zip 模块包", true); return; }
+  if (!/\.zip$/i.test(f.name)) { toast("只支持 zip", true); return; }
+  const box = $("#modInspectOut");
+  box.classList.remove("hidden");
+  box.textContent = "检测中…";
+  $("#modHint").textContent = "上传到服务端检测，不会安装。";
+  $("#modInspect").disabled = true;
+  const xhr = new XMLHttpRequest();
+  xhr.open("POST", "/admin/api/builder/inspect");
+  xhr.withCredentials = true;
+  xhr.upload.onprogress = e => {
+    if (e.lengthComputable) box.textContent = "上传中… " + Math.round(e.loaded / e.total * 100) + "%";
+  };
+  xhr.onload = () => {
+    $("#modInspect").disabled = false;
+    let d = {};
+    try { d = JSON.parse(xhr.responseText || "{}"); } catch(e) {}
+    if (xhr.status !== 200) {
+      box.textContent = "检测失败：" + (d.message || d.code || ("HTTP " + xhr.status));
+      $("#modHint").textContent = "没有通过。";
+      return;
+    }
+    const lines = [];
+    lines.push("包大小：" + (d.zipText || "?") + "　解压后：" + (d.totalText || "?")
+             + "　文件：" + (d.fileCount || 0) + " 个");
+    lines.push("入口：" + (d.entry || "（未找到）") + (d.entryKind ? "（" + d.entryKind + "）" : ""));
+    lines.push("顶层：" + (d.topLevel || []).join("　"));
+    lines.push("android 源码：" + (d.hasAndroidSrc ? "有" : "无")
+             + "　gradlew：" + (d.hasGradleWrapper ? "有" : "无")
+             + "　keystore：" + (d.hasKeystore ? "有" : "无（首次编译自动生成）"));
+    if ((d.blocked || []).length) lines.push("✗ 不能安装：\n  " + d.blocked.join("\n  "));
+    if ((d.warnings || []).length) lines.push("! 提醒：\n  " + d.warnings.join("\n  "));
+    lines.push("文件清单（最多 200 条）：\n  " + (d.files || []).join("\n  "));
+    box.textContent = lines.join("\n");
+    $("#modHint").textContent = d.ok ? "检测通过，可以上传安装。" : "检测不通过，原因见上。";
+  };
+  xhr.onerror = () => {
+    $("#modInspect").disabled = false;
+    box.textContent = "检测失败：网络错误或连接中断";
+  };
+  xhr.send(f);
+});
 
 $("#modUpload").addEventListener("click", () => {
   const f = $("#modFile").files && $("#modFile").files[0];
@@ -1376,7 +1428,9 @@ $("#modUpload").addEventListener("click", () => {
     let d = {};
     try { d = JSON.parse(xhr.responseText || "{}"); } catch(e) {}
     if (xhr.status === 200 && d.ok) {
-      $("#modHint").textContent = "安装完成，已启用编译能力。";
+      const w = (d.inspect && d.inspect.warnings) || [];
+      $("#modHint").textContent = "安装完成，入口 " + (d.entry || "") + "，已启用编译能力。"
+        + (w.length ? "（提醒：" + w.join("；") + "）" : "");
       paintModule(d);
       loadClientInfo();
     } else {

@@ -716,7 +716,10 @@ def api_client_download(h, body: bytes) -> None:
 def api_builder_info(h, body: bytes) -> None:
     _authorize(h)
     import builder_local
-    h._ok(**builder_local.status(h.app.cfg["state_dir"]))
+    info = builder_local.status(h.app.cfg["state_dir"])
+    info["cache"] = builder_local.cache_usage(h.app.cfg["state_dir"])
+    info["maxBytes"] = builder_local.MAX_MODULE_BYTES
+    h._ok(**info)
 
 
 def api_builder_remove(h, body: bytes) -> None:
@@ -725,6 +728,25 @@ def api_builder_remove(h, body: bytes) -> None:
     builder_local.remove(h.app.cfg["state_dir"])
     h.app.store.audit("builder_remove", "admin", h._client_ip(), "")
     h._ok(installed=False)
+
+
+def api_builder_inspect(h, zip_path: str) -> None:
+    """只看不动：把 zip 的清单、入口、可疑项报回去，不安装。
+
+    zip_path 由 dispatch 流式落盘，这里读完就删。
+    """
+    _authorize(h)
+    import builder_local
+    try:
+        info = builder_local.inspect_zip(zip_path)
+    except builder_local.ModuleError as exc:
+        raise AdminError(400, exc.code, str(exc))
+    finally:
+        try:
+            os.remove(zip_path)
+        except OSError:
+            pass
+    h._ok(**info)
 
 
 def api_builder_upload(h, zip_path: str) -> None:

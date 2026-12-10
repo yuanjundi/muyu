@@ -745,6 +745,11 @@ class Handler(BaseHTTPRequestHandler):
                 tmp = self._stream_to_temp(builder_local.MAX_MODULE_BYTES)
                 admin_web.api_builder_upload(self, tmp)
                 return
+            # 只检测不安装：上传同样的 zip，返回清单/入口/可疑项
+            if method == "POST" and path == "/admin/api/builder/inspect":
+                tmp = self._stream_to_temp(builder_local.MAX_MODULE_BYTES)
+                admin_web.api_builder_inspect(self, tmp)
+                return
             # 只有后台发布接口吃大包（APK 几 MB），其余仍旧 8KB 上限
             limit = None
             if path in ("/admin/api/publish", "/mapi/publish"):

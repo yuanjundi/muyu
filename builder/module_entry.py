@@ -270,6 +270,18 @@ def ensure_keystore(cache: str, java_home: str) -> str:
     return ks
 
 
+def _mem_available_mb() -> int:
+    """读 /proc/meminfo 的 MemAvailable（MB）；读不到就返回 0。"""
+    try:
+        with open("/proc/meminfo", "r", encoding="utf-8") as fh:
+            for line in fh:
+                if line.startswith("MemAvailable:"):
+                    return int(line.split()[1]) // 1024
+    except Exception:
+        pass
+    return 0
+
+
 def main() -> None:
     server_url = (sys.argv[1] if len(sys.argv) > 1 else os.environ.get("MUYU_SERVER_URL") or "").strip()
     out_apk = (sys.argv[2] if len(sys.argv) > 2 else os.environ.get("MUYU_OUT_APK") or "").strip()
@@ -329,6 +341,16 @@ def main() -> None:
         "--project-dir", android,
         "--no-daemon", "--console=plain", "--stacktrace",
         "-I", init_script,
+    ]
+    # 小内存机器（2GB 的 NAS/虚拟机很常见）：工程默认 -Xmx2560m，直接跑会 OOM。
+    mem = _mem_available_mb()
+    if mem and mem < 3200:
+        heap = max(900, min(1600, mem - 500))
+        log("可用内存 %d MB，按小内存模式编译（-Xmx%dm，单 worker）" % (mem, heap))
+        cmd += ["-Dorg.gradle.jvmargs=-Xmx%dm -XX:MaxMetaspaceSize=512m "
+                "-Dfile.encoding=UTF-8" % heap,
+                "--max-workers=1", "-Porg.gradle.parallel=false"]
+    cmd += [
         "-Pmuyu.serverUrl=%s" % server_url,
         "-Pmuyu.lockServer=true",
         "-Pandroid.injected.signing.store.file=%s" % keystore,

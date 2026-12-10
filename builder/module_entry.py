@@ -65,32 +65,51 @@ def _arch() -> str:
 
 
 def _download(url: str, dst: str) -> None:
+    """下载到 dst.part 再改名。慢速国际链路要留足超时，失败重试 3 次。"""
     if os.path.isfile(dst) and os.path.getsize(dst) > 1024 * 1024:
         log("已有缓存：%s（%d MB）" % (os.path.basename(dst),
                                      os.path.getsize(dst) // 1048576))
         return
     os.makedirs(os.path.dirname(dst) or ".", exist_ok=True)
     part = dst + ".part"
-    log("下载 %s" % url)
-    req = urllib.request.Request(url, headers={"User-Agent": "muyu-builder/2.0"})
-    started = time.time()
-    with urllib.request.urlopen(req, timeout=60) as resp, open(part, "wb") as fh:
-        total = int(resp.headers.get("Content-Length") or 0)
-        got = 0
-        last = 0.0
-        while True:
-            chunk = resp.read(1024 * 512)
-            if not chunk:
-                break
-            fh.write(chunk)
-            got += len(chunk)
-            now = time.time()
-            if now - last > 5:
-                last = now
-                pct = ("%.0f%%" % (got * 100.0 / total)) if total else "?"
-                log("  %d MB / %s（%.0f 秒）" % (got // 1048576, pct, now - started))
-    os.replace(part, dst)
-    log("下载完成：%s（%d MB）" % (os.path.basename(dst), os.path.getsize(dst) // 1048576))
+    last_err = None
+    for attempt in range(1, 4):
+        try:
+            log("下载（第 %d 次）%s" % (attempt, url))
+            req = urllib.request.Request(url, headers={"User-Agent": "muyu-builder/2.0"})
+            started = time.time()
+            with urllib.request.urlopen(req, timeout=300) as resp, open(part, "wb") as fh:
+                total = int(resp.headers.get("Content-Length") or 0)
+                got = 0
+                last = 0.0
+                while True:
+                    chunk = resp.read(1024 * 512)
+                    if not chunk:
+                        break
+                    fh.write(chunk)
+                    got += len(chunk)
+                    now = time.time()
+                    if now - last > 10:
+                        last = now
+                        pct = ("%.0f%%" % (got * 100.0 / total)) if total else "?"
+                        speed = got / max(now - started, 1) / 1048576
+                        log("  %d MB / %s（%.1f MB/s）" % (got // 1048576, pct, speed))
+            if total and os.path.getsize(part) != total:
+                raise IOError("下载不完整：%d/%d 字节" % (os.path.getsize(part), total))
+            os.replace(part, dst)
+            log("下载完成：%s（%d MB）" % (os.path.basename(dst), os.path.getsize(dst) // 1048576))
+            return
+        except Exception as exc:                      # 网络问题就重试
+            last_err = exc
+            log("下载失败：%s" % exc)
+            try:
+                os.remove(part)
+            except OSError:
+                pass
+            if attempt < 3:
+                time.sleep(5 * attempt)
+    die("下载失败（重试 3 次仍不行）：%s\n可以设 MUYU_JDK_URL / MUYU_GRADLE_URL / "
+        "MUYU_SDK_CMDLINE_URL 指向国内镜像。" % last_err)
 
 
 def _extract_tar(archive: str, dest: str) -> None:
@@ -117,15 +136,41 @@ def _find_dir(root: str, marker: str) -> str:
     return ""
 
 
+def _download_any(urls, dst: str) -> None:
+    """按顺序试多个下载源，第一个成功就停。
+
+    国内网络下 api.adoptium.net / services.gradle.org 经常直接不通（连了也是 0 字节），
+    所以默认先走国内镜像，环境变量指定的地址永远排第一。
+    """
+    errs = []
+    for url in urls:
+        if not url:
+            continue
+        try:
+            _download(url, dst)
+            return
+        except SystemExit:
+            raise
+        except Exception as exc:
+            errs.append("%s -> %s" % (url, exc))
+            log("换下一个源…")
+    die("所有下载源都失败：\n  " + "\n  ".join(errs))
+
+
 def ensure_jdk(cache: str) -> str:
     jdk = os.path.join(cache, "jdk")
     if os.path.isfile(os.path.join(jdk, "bin", "javac")):
         return jdk
-    url = os.environ.get("MUYU_JDK_URL") or (
-        "https://api.adoptium.net/v3/binary/latest/%s/ga/linux/%s/jdk/hotspot/normal/eclipse"
-        % (JDK_VER, _arch()))
+    a = _arch()
+    huawei = {
+        "x64": "https://mirrors.huaweicloud.com/openjdk/17.0.2/openjdk-17.0.2_linux-x64_bin.tar.gz",
+        "aarch64": "https://mirrors.huaweicloud.com/openjdk/17.0.2/openjdk-17.0.2_linux-aarch64_bin.tar.gz",
+    }[a]
+    adoptium = ("https://api.adoptium.net/v3/binary/latest/%s/ga/linux/%s/jdk/hotspot/normal/eclipse"
+                % (JDK_VER, a))
+    urls = [os.environ.get("MUYU_JDK_URL"), huawei, adoptium]
     archive = os.path.join(cache, "jdk.tar.gz")
-    _download(url, archive)
+    _download_any(urls, archive)
     log("解压 JDK…")
     tmp = os.path.join(cache, "_jdk_tmp")
     shutil.rmtree(tmp, ignore_errors=True)
@@ -145,10 +190,11 @@ def ensure_gradle(cache: str) -> str:
     gradle = os.path.join(cache, "gradle-%s" % GRADLE_VER)
     if os.path.isfile(os.path.join(gradle, "bin", "gradle")):
         return gradle
-    url = os.environ.get("MUYU_GRADLE_URL") or (
-        "https://services.gradle.org/distributions/gradle-%s-bin.zip" % GRADLE_VER)
+    urls = [os.environ.get("MUYU_GRADLE_URL"),
+            "https://mirrors.cloud.tencent.com/gradle/gradle-%s-bin.zip" % GRADLE_VER,
+            "https://services.gradle.org/distributions/gradle-%s-bin.zip" % GRADLE_VER]
     archive = os.path.join(cache, "gradle-%s-bin.zip" % GRADLE_VER)
-    _download(url, archive)
+    _download_any(urls, archive)
     log("解压 Gradle…")
     tmp = os.path.join(cache, "_gradle_tmp")
     shutil.rmtree(tmp, ignore_errors=True)
@@ -167,10 +213,11 @@ def ensure_sdk(cache: str, java_home: str) -> str:
     sdk = os.path.join(cache, "sdk")
     sdkmanager = os.path.join(sdk, "cmdline-tools", "latest", "bin", "sdkmanager")
     if not os.path.isfile(sdkmanager):
-        url = os.environ.get("MUYU_SDK_CMDLINE_URL") or (
-            "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip")
+        urls = [os.environ.get("MUYU_SDK_CMDLINE_URL"),
+                "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip",
+                "https://mirrors.cloud.tencent.com/AndroidSDK/commandlinetools-linux-11076708_latest.zip"]
         archive = os.path.join(cache, "cmdline-tools.zip")
-        _download(url, archive)
+        _download_any(urls, archive)
         log("解压 Android commandline-tools…")
         tmp = os.path.join(cache, "_sdk_tmp")
         shutil.rmtree(tmp, ignore_errors=True)
@@ -249,13 +296,23 @@ def main() -> None:
 
     gradle_home = os.path.join(cache, "gradle-home")
     os.makedirs(gradle_home, exist_ok=True)
+    # 依赖仓库：默认全走阿里云镜像。直连 google() / plugin portal 在国内会卡到超时，
+    # 看上去像"编译卡住"，其实一直在等 TCP。
     repo = os.environ.get("MUYU_GRADLE_REPO") or "https://maven.aliyun.com/repository/public"
+    repo_google = os.environ.get("MUYU_GRADLE_REPO_GOOGLE") or "https://maven.aliyun.com/repository/google"
+    repo_plugin = os.environ.get("MUYU_GRADLE_REPO_PLUGIN") or "https://maven.aliyun.com/repository/gradle-plugin"
     init_script = os.path.join(cache, "init-repo.gradle")
     with open(init_script, "w", encoding="utf-8") as fh:
-        fh.write("settingsEvaluated { s ->\n"
-                 "  s.pluginManagement.repositories { maven { url '%s' }; gradlePluginPortal() }\n"
-                 "  s.dependencyResolutionManagement.repositories { maven { url '%s' }; google(); mavenCentral() }\n"
-                 "}\n" % (repo, repo))
+        fh.write(
+            "def repos = { handler ->\n"
+            "  handler.maven { url '%s' }\n"
+            "  handler.maven { url '%s' }\n"
+            "  handler.maven { url '%s' }\n"
+            "}\n"
+            "settingsEvaluated { s ->\n"
+            "  s.pluginManagement.repositories { repos(delegate) }\n"
+            "  s.dependencyResolutionManagement.repositories { repos(delegate) }\n"
+            "}\n" % (repo_google, repo_plugin, repo))
 
     env = dict(os.environ)
     env.update({
@@ -294,7 +351,12 @@ def main() -> None:
     if not os.path.isfile(apk):
         die("没找到产物 %s" % rel, 4)
     os.makedirs(os.path.dirname(out_apk) or ".", exist_ok=True)
-    shutil.copyfile(apk, out_apk)
+    try:
+        shutil.copyfile(apk, out_apk)
+    except OSError as exc:
+        die("APK 编出来了（%s），但写不到 %s：%s\n"
+            "（服务端挂载的输出目录可能失效或不可写）"
+            % (rel, out_apk, exc), 5)
     os.chmod(out_apk, 0o644)
     log("完成：%s（%d MB，%s）" % (out_apk, os.path.getsize(out_apk) // 1048576, target))
 

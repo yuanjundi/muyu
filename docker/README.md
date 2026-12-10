@@ -10,6 +10,36 @@ docker compose up -d --build
 docker compose logs -f
 ```
 
+## 拉不动镜像怎么办
+
+`docker compose up --build` 要联网拿 `python:3.12-slim`。国内经常卡在这一步：
+`registry-1.docker.io` 超时，换成飞牛自带的加速源又返回 **401**。
+
+两条不依赖外网的路子：
+
+**A. 离线镜像（推荐）** —— Release 里下了对应架构的 tar，导入后不再 build：
+
+```bash
+docker load -i muyu-server-2.5.6-amd64.tar.gz      # ARM 机器换 -arm64 那份
+```
+
+```yaml
+services:
+  muyu:
+    image: muyu-server:2.5.6        # ARM 机器写 muyu-server:2.5.6-arm64
+    # 把原来的 build: 段整段删掉
+```
+
+然后 `docker compose up -d`，全程不联网。镜像里已经有 Python 3.12、openssl 和全部代码。
+⚠️ arm64 那份打进去的 tag 带 `-arm64` 后缀，别照抄 amd64 的写法。
+
+**B. 换成能用的加速源** —— Docker → 镜像仓库 → 设置 → 加速源设置，加
+`https://docker.m.daocloud.io` 并拖到最前。飞牛默认的 `docker.finmix.com` 目前会 401。
+
+> Dockerfile 里**没有** `apt-get`。`python:3.12-slim` 自带 `/usr/bin/openssl`（3.5.7），
+> 生成自签证书够用了。省掉这一步后：amd64 构建约 **4 秒**，arm64 交叉构建约 **3 分钟**。
+> 如果你在 Dockerfile 里看到 apt-get，那是 2.5.5 及更早的版本，升级到 2.5.6 即可。
+
 首次启动会自动做两件事（都落进 `./data`，重启不会覆盖）：
 
 1. 生成 `data/config.json`

@@ -52,6 +52,15 @@ docker compose logs -f
 
 数据都在 `docker/data/`，备份打包这个目录即可。更多说明见 [docker/README.md](docker/README.md)。
 
+**网络拉不动镜像？** Release 里另有两份离线镜像（amd64 / arm64）：
+
+```bash
+docker load -i muyu-server-2.5.6-amd64.tar.gz     # ARM 用 muyu-server-2.5.6-arm64.tar.gz
+```
+
+然后把 compose 里的 `build:` 段删掉、留 `image: muyu-server:2.5.6`（ARM 写 `-arm64`），
+`docker compose up -d` 即可，全程不联网。飞牛 NAS 用户还可以直接装 `muyu-admin-1.0.4.fpk` 拿一个后台入口。
+
 ## 客户端构建
 
 ```bash

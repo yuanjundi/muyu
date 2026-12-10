@@ -1,7 +1,9 @@
 # 电子木鱼 · 服务端
 #
-# 只用 Python 标准库（HTTPS、SQLite、HMAC 签名都在 stdlib 里），所以镜像很小，
-# 额外装的只有 openssl（首次启动生成自签证书）和 tzdata（日志时间用本地时区）。
+# 只用 Python 标准库（HTTPS、SQLite、HMAC 签名都在 stdlib 里），所以镜像很小。
+# 注意：python:3.12-slim 已经自带 openssl（首次启动生成自签证书要用），
+# 不要再 apt-get install 一遍 —— 那一步要走 Debian 源，国内经常卡死，
+# 而且会把构建时间从几秒拖到十几分钟。arm64 交叉构建更离不开这条。
 FROM python:3.12-slim
 
 ENV TZ=Asia/Shanghai \
@@ -9,10 +11,7 @@ ENV TZ=Asia/Shanghai \
     PYTHONDONTWRITEBYTECODE=1 \
     MUYU_DATA=/data
 
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends openssl ca-certificates tzdata \
-    && rm -rf /var/lib/apt/lists/* \
-    && useradd -r -u 10001 -s /usr/sbin/nologin muyu
+RUN useradd -r -u 10001 -s /usr/sbin/nologin muyu
 
 WORKDIR /app
 COPY server/ /app/server/

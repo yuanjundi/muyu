@@ -40,6 +40,32 @@ import ec
 import apkcheck
 
 ADMIN_COOKIE = "muyu_admin"
+
+
+def _is_https(h) -> bool:
+    """这次请求是不是走的 HTTPS：反代看 X-Forwarded-Proto，直连看 socket。"""
+    proto = (h.headers.get("X-Forwarded-Proto") or "").split(",")[0].strip().lower()
+    if proto:
+        return proto == "https"
+    try:
+        import ssl as _ssl
+        return isinstance(getattr(h, "connection", None), _ssl.SSLSocket)
+    except Exception:
+        return False
+
+
+def _cookie_header(h, token: str, max_age: int) -> str:
+    """后台会话 cookie。
+
+    只有 HTTPS 才加 Secure —— 明文 HTTP 下浏览器会把带 Secure 的 cookie 直接丢掉，
+    表现是「初始化/登录都提示成功，但页面立刻又回到登录框」。28444 默认就是 HTTP，
+    所以这里必须按实际协议决定，不能写死。
+    """
+    parts = ["%s=%s" % (ADMIN_COOKIE, token), "Path=/", "HttpOnly",
+             "SameSite=Strict", "Max-Age=%d" % max_age]
+    if _is_https(h):
+        parts.append("Secure")
+    return "; ".join(parts)
 USERNAME_RE = re.compile(r"^[A-Za-z0-9_.\-]{2,32}$")
 # 手机号：NFKC 归一化（全角转半角）+ [0-9] 严格匹配（\d 会放过全角/阿拉伯-印度数字）
 _PHONE_STRICT = re.compile(r"^1[3-9][0-9]{9}$")
@@ -237,8 +263,7 @@ def api_setup(h, body: bytes) -> None:
     h._send_json(200, {"ok": True, "user": username, "poolOptIn": pool_opt_in,
                        "serverTime": int(time.time()), "expiresAt": expires},
                  extra_headers=[("Set-Cookie",
-                                 f"{ADMIN_COOKIE}={token}; Path=/; HttpOnly; Secure; "
-                                 f"SameSite=Strict; Max-Age={expires - int(time.time())}")])
+                                 _cookie_header(h, token, expires - int(time.time())))])
 
 
 def current_user(app) -> str:
@@ -525,16 +550,13 @@ def api_login(h, body: bytes) -> None:
     h._send_json(200, {"ok": True, "user": current_user(app),
                        "serverTime": int(time.time()), "expiresAt": expires},
                  extra_headers=[("Set-Cookie",
-                                 f"{ADMIN_COOKIE}={token}; Path=/; HttpOnly; Secure; "
-                                 f"SameSite=Strict; Max-Age={expires - int(time.time())}")])
+                                 _cookie_header(h, token, expires - int(time.time())))])
 
 
 def api_logout(h, body: bytes) -> None:
     _authorize(h)
     h._send_json(200, {"ok": True, "serverTime": int(time.time())},
-                 extra_headers=[("Set-Cookie",
-                                 f"{ADMIN_COOKIE}=; Path=/; HttpOnly; Secure; "
-                                 "SameSite=Strict; Max-Age=0")])
+                 extra_headers=[("Set-Cookie", _cookie_header(h, "", 0))])
 
 
 def api_password(h, body: bytes) -> None:

@@ -481,6 +481,22 @@ body.glass nav button.on{
         <div class="muted" style="font-size:12px;margin-top:8px" id="modHint"></div>
         <pre id="modInspectOut" class="hidden" style="margin-top:8px;max-height:220px;overflow:auto;font-size:12px;line-height:1.5;white-space:pre-wrap"></pre>
       </div>
+
+      <div class="card" style="margin-top:12px">
+        <div style="font-weight:600;margin-bottom:6px">开源版自动更新</div>
+        <div class="muted" style="font-size:12px;margin-bottom:10px">
+          从 GitHub Release 拉取最新版：<b>服务端代码</b>落到数据目录、重启后生效；
+          <b>通用版客户端 / 管理端 APK</b>替换掉当前对外下载的那份。
+          直连 GitHub 失败会自动换镜像。每日自动检查一次，可用
+          <code>update.auto=false</code> 关掉。
+        </div>
+        <div class="muted" style="font-size:12px;margin-bottom:7px" id="updStatus">未检查</div>
+        <div class="row">
+          <button class="btn ghost" id="updCheck">检查更新</button>
+          <button class="btn" id="updApply" style="margin-left:8px" disabled>立即更新并重启</button>
+        </div>
+        <pre id="updOut" class="hidden" style="margin-top:8px;max-height:200px;overflow:auto;font-size:12px;line-height:1.5;white-space:pre-wrap"></pre>
+      </div>
     </div>
   </section>
 
@@ -1449,6 +1465,54 @@ $("#modRemove").addEventListener("click", async () => {
     $("#modHint").textContent = "已卸载。";
     loadClientInfo();
   } catch(e) { toast("卸载失败：" + e.message, true); }
+});
+
+let updInfo = null;
+function paintUpdate(d){
+  const box = $("#updOut");
+  box.classList.remove("hidden");
+  const lines = [];
+  lines.push("当前版本：" + (d.current || "?") + "　最新版本：" + (d.latest || "?")
+           + (d.tag ? "（" + d.tag + "）" : ""));
+  if (d.error) lines.push("错误：" + d.error);
+  if (d.apk && d.apk.length) lines.push("Release 里的 APK：" + d.apk.join(" / "));
+  if (d.notes) lines.push("\n更新说明：\n" + d.notes);
+  box.textContent = lines.join("\n");
+  $("#updStatus").textContent = d.hasUpdate ? "有新版本可以更新" : "已是最新";
+  $("#updApply").disabled = !d.hasUpdate;
+}
+
+$("#updCheck").addEventListener("click", async () => {
+  $("#updStatus").textContent = "检查中…（要连 GitHub，慢一点）";
+  $("#updCheck").disabled = true;
+  try {
+    const d = await api("/admin/api/update/check", {});
+    updInfo = d;
+    paintUpdate(d);
+  } catch(e) {
+    $("#updStatus").textContent = "检查失败：" + e.message;
+  } finally {
+    $("#updCheck").disabled = false;
+  }
+});
+
+$("#updApply").addEventListener("click", async () => {
+  if (!confirm("现在更新？\n服务端代码会先下载落地，然后服务进程重启（约 10 秒不可用）。")) return;
+  $("#updStatus").textContent = "下载中…";
+  $("#updApply").disabled = true;
+  try {
+    const d = await api("/admin/api/update/apply", { method: "POST", json: { server: true, apk: true } });
+    if (d.restarting) {
+      $("#updStatus").textContent = "已更新到 v" + (d.server && d.server.version || "") + "，正在重启…";
+      setTimeout(() => location.reload(), 12000);
+    } else {
+      paintUpdate(Object.assign({}, updInfo || {}, { notes: JSON.stringify(d) }));
+      $("#updStatus").textContent = "没有更新服务端（见下方结果）";
+    }
+  } catch(e) {
+    $("#updStatus").textContent = "更新失败：" + e.message;
+    $("#updApply").disabled = false;
+  }
 });
 
 /* ---------------- 意见反馈 ---------------- */

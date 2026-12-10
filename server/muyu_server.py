@@ -60,7 +60,17 @@ import feedback as feedback_mod  # noqa: E402
 import tls_check  # noqa: E402
 from store import Store  # noqa: E402
 
-VERSION = "2.4.8"   # 与服务端能力同步：后台管理 / MCP / PK / 合奏 / 装扮商店
+def _read_version() -> str:
+    """版本号写在 server/VERSION 里，升级时直接改文件即可，不用改代码。"""
+    try:
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "VERSION")
+        with open(path, "r", encoding="utf-8") as fh:
+            return fh.read().strip()[:32] or "0.0.0"
+    except OSError:
+        return "0.0.0"
+
+
+VERSION = _read_version()
 USERNAME_RE = re.compile(r"^[A-Za-z0-9_.\-]{2,32}$")
 NONCE_RE = re.compile(r"^[A-Za-z0-9_\-]{16,64}$")
 OPID_RE = re.compile(r"^[A-Za-z0-9_\-]{8,64}$")
@@ -448,7 +458,15 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(body)))
             self._common_headers()
             for key, value in (extra_headers or []):
-                self.send_header(key, value)
+                # HTTP 头只能是 latin-1。中文提示（例如「模块编译失败：…」）直接塞会
+                # 抛 UnicodeEncodeError，把整个响应变成 500，所以这里做一次百分号编码。
+                try:
+                    str(value).encode("latin-1")
+                    safe = str(value)
+                except UnicodeEncodeError:
+                    from urllib.parse import quote
+                    safe = quote(str(value), safe=" -._~/:,;=+%()[]")
+                self.send_header(key, safe)
             self.end_headers()
             self.wfile.write(body)
         except (BrokenPipeError, ConnectionResetError):
@@ -485,7 +503,15 @@ class Handler(BaseHTTPRequestHandler):
                                  'attachment; filename="%s"' % filename)
             self.send_header("Cache-Control", "no-store")
             for key, value in (extra_headers or []):
-                self.send_header(key, value)
+                # HTTP 头只能是 latin-1。中文提示（例如「模块编译失败：…」）直接塞会
+                # 抛 UnicodeEncodeError，把整个响应变成 500，所以这里做一次百分号编码。
+                try:
+                    str(value).encode("latin-1")
+                    safe = str(value)
+                except UnicodeEncodeError:
+                    from urllib.parse import quote
+                    safe = quote(str(value), safe=" -._~/:,;=+%()[]")
+                self.send_header(key, safe)
             self._common_headers()
             self.end_headers()
             self.wfile.write(data)
@@ -1347,6 +1373,9 @@ ROUTES = {
     ("POST", "/admin/api/logout"): admin_web.api_logout,
     ("POST", "/admin/api/password"): admin_web.api_password,
     ("GET", "/admin/api/summary"): admin_web.api_summary,
+    # 开源版自动更新：查 GitHub Release、拉服务端包 / 通用 APK
+    ("GET", "/admin/api/update/check"): admin_web.api_update_check,
+    ("POST", "/admin/api/update/apply"): admin_web.api_update_apply,
     ("GET", "/admin/api/security"): admin_web.api_security,
     ("GET", "/admin/api/settings"): admin_web.api_settings,
     ("POST", "/admin/api/settings"): admin_web.api_settings,
@@ -1687,6 +1716,16 @@ def main(argv=None) -> int:
                 raise
 
     threading.Thread(target=app.prune_loop, daemon=True).start()
+
+    # 开源版自动更新：默认每天查一次 GitHub Release，有新服务端就拉下来重启生效。
+    # 想关掉：config.json 里 update.auto = false
+    try:
+        import selfupdate
+        if (cfg.get("update") or {}).get("auto", True):
+            threading.Thread(target=selfupdate.auto_loop, args=(state_dir,),
+                             daemon=True).start()
+    except Exception as exc:                      # 更新模块坏了不能影响主服务
+        app.logger.warning("自动更新没启动：%s", exc)
 
     # MCP 管理通道：首次启动生成 token，日志里只出现一次。
     mcp_server.ensure_token(app, app.logger)

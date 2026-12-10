@@ -767,6 +767,46 @@ def api_builder_upload(h, zip_path: str) -> None:
     h._ok(**info)
 
 
+def api_update_check(h, body: bytes) -> None:
+    """问 GitHub Release 有没有新版本（服务端 / 客户端 / 管理端 APK）。"""
+    _authorize(h)
+    import selfupdate
+    info = selfupdate.check(force=True)
+    h._ok(current=info.get("current", ""), latest=info.get("latest", ""),
+          hasUpdate=bool(info.get("hasUpdate")), tag=info.get("tag", ""),
+          notes=info.get("notes", ""), error=info.get("error", ""),
+          apk=sorted((info.get("apk") or {}).keys()))
+
+
+def api_update_apply(h, body: bytes) -> None:
+    """拉取并落地更新。服务端包落到 $DATA/server-live，重启后生效。"""
+    _authorize(h)
+    import selfupdate
+    data = _json_body(h, body)
+    do_server = bool(data.get("server", True))
+    do_apk = bool(data.get("apk", True))
+    info = selfupdate.check(force=True)
+    out: dict = {}
+    if do_apk:
+        try:
+            out["apk"] = selfupdate.apply_apk(h.app.cfg["state_dir"], info)
+        except Exception as exc:
+            out["apk"] = {"ok": False, "error": str(exc)[:300]}
+    if do_server:
+        try:
+            out["server"] = selfupdate.apply_server(h.app.cfg["state_dir"], info)
+        except Exception as exc:
+            out["server"] = {"ok": False, "error": str(exc)[:300]}
+        if out["server"].get("ok"):
+            ver = str(out["server"].get("version") or "")
+            h.app.store.audit("self_update", "admin", h._client_ip(), "server=" + ver)
+            h._ok(**out, restarting=True)
+            selfupdate.restart_process(1.5)
+            return
+    h.app.store.audit("self_update_apk", "admin", h._client_ip(), "")
+    h._ok(**out, restarting=False)
+
+
 # --------------------------------------------------------------------------
 # 概览
 # --------------------------------------------------------------------------
